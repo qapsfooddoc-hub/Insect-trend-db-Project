@@ -1556,7 +1556,7 @@ export default function AdminPage() {
     }
   }, [adminMessage.text]);
 
-  // Load inspection rows for selected department and date (Light Traps)
+  // Load inspection rows for selected department (or ALL departments) and date (Light Traps)
   const handleLoadInspectionData = () => {
     if (!selectedInspectionDept || !selectedInspectionDate) {
       setInspectionRows([]);
@@ -1564,50 +1564,56 @@ export default function AdminPage() {
     }
 
     const dynamicMapping = deriveDeptTrapsMapping();
-    const areas = dynamicMapping[selectedInspectionDept] || DEPT_TRAPS_MAPPING[selectedInspectionDept] || [];
     const targetDate = selectedInspectionDate;
+    const targetDepts = selectedInspectionDept === 'ALL'
+      ? deriveDepartmentsList()
+      : [selectedInspectionDept];
 
-    // Filter matching date & department
-    const matchingRecords = allInspections.filter(item => {
-      if (item.inspected_at !== targetDate) return false;
-      const parts = item.area.split(': ');
-      return parts[0] === selectedInspectionDept;
-    });
-
-    const rows = areas.map(areaName => {
-      const areaFull = `${selectedInspectionDept}: ${areaName}`;
-      const recordsForArea = matchingRecords.filter(r => r.area === areaFull);
-
-      const row = {
-        area: areaName,
-        flies: '',
-        mosquitoes: '',
-        ants: '',
-        others: '',
-        othersDetails: []
-      };
-
-      recordsForArea.forEach(r => {
-        const type = r.insect_type.toLowerCase();
-        const count = r.count;
-        if (type.includes('flies') || type.includes('แมลงวัน')) row.flies = count;
-        else if (type.includes('mosquitoes') || type.includes('ยุง')) row.mosquitoes = count;
-        else if (type.includes('ants') || type.includes('มด')) row.ants = count;
-        else if (type.includes('others') || type.includes('แมลงอื่นๆ')) {
-          row.others = count;
-          let detailsList = [];
-          if (r.details) {
-            try {
-              detailsList = typeof r.details === 'string' ? JSON.parse(r.details) : r.details;
-            } catch (e) {
-              console.error('Failed to parse details:', e);
-            }
-          }
-          row.othersDetails = detailsList || [];
-        }
+    const rows = [];
+    targetDepts.forEach(dept => {
+      const areas = dynamicMapping[dept] || DEPT_TRAPS_MAPPING[dept] || [];
+      const matchingRecords = allInspections.filter(item => {
+        if (item.inspected_at !== targetDate) return false;
+        const parts = item.area.split(': ');
+        return parts[0] === dept;
       });
 
-      return row;
+      areas.forEach(areaName => {
+        const areaFull = `${dept}: ${areaName}`;
+        const recordsForArea = matchingRecords.filter(r => r.area === areaFull);
+
+        const row = {
+          department: dept,
+          area: areaName,
+          flies: '',
+          mosquitoes: '',
+          ants: '',
+          others: '',
+          othersDetails: []
+        };
+
+        recordsForArea.forEach(r => {
+          const type = r.insect_type.toLowerCase();
+          const count = r.count;
+          if (type.includes('flies') || type.includes('แมลงวัน')) row.flies = count;
+          else if (type.includes('mosquitoes') || type.includes('ยุง')) row.mosquitoes = count;
+          else if (type.includes('ants') || type.includes('มด')) row.ants = count;
+          else if (type.includes('others') || type.includes('แมลงอื่นๆ')) {
+            row.others = count;
+            let detailsList = [];
+            if (r.details) {
+              try {
+                detailsList = typeof r.details === 'string' ? JSON.parse(r.details) : r.details;
+              } catch (e) {
+                console.error('Failed to parse details:', e);
+              }
+            }
+            row.othersDetails = detailsList || [];
+          }
+        });
+
+        rows.push(row);
+      });
     });
 
     setInspectionRows(rows);
@@ -2278,7 +2284,7 @@ export default function AdminPage() {
     setIsLoading(true);
 
     const formattedRows = inspectionRows.map(r => ({
-      area: `${selectedInspectionDept}: ${r.area}`,
+      area: `${r.department || selectedInspectionDept}: ${r.area}`,
       flies: r.flies === '' ? 0 : r.flies,
       mosquitoes: r.mosquitoes === '' ? 0 : r.mosquitoes,
       ants: r.ants === '' ? 0 : r.ants,
@@ -2313,7 +2319,7 @@ export default function AdminPage() {
   };
 
   const handleDeleteInspectionEdits = async () => {
-    if (!selectedInspectionDept || !selectedInspectionDate) return;
+    if (!selectedInspectionDept || selectedInspectionDept === 'ALL' || !selectedInspectionDate) return;
     if (!confirm(`คุณแน่ใจหรือไม่ที่จะลบข้อมูลผลตรวจนับของแผนก "${selectedInspectionDept}" ในวันที่ "${selectedInspectionDate}" ทั้งหมด?\nการดำเนินการนี้จะลบข้อมูลออกถาวร!`)) return;
 
     setIsLoading(true);
@@ -2874,6 +2880,7 @@ export default function AdminPage() {
                             className="w-full px-3.5 py-2 text-xs font-bold rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:outline-none cursor-pointer text-slate-855 dark:text-slate-200"
                           >
                             <option value="">-- เลือกแผนก --</option>
+                            <option value="ALL">ทุกแผนก (แสดงทั้งหมด)</option>
                             {deriveDepartmentsList().map((d) => (
                               <option key={d} value={d}>แผนก {d}</option>
                             ))}
@@ -2940,7 +2947,7 @@ export default function AdminPage() {
                           <button
                             type="button"
                             onClick={handleDeleteInspectionEdits}
-                            disabled={inspectionRows.length === 0 || isLoading}
+                            disabled={inspectionRows.length === 0 || selectedInspectionDept === 'ALL' || isLoading}
                             className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold rounded-2xl transition-all shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             <Trash className="w-3.5 h-3.5" />
@@ -2972,7 +2979,9 @@ export default function AdminPage() {
                               </h3>
                               <p className="text-[10px] text-slate-450 mt-0.5">
                                 {selectedInspectionDept && selectedInspectionDate 
-                                  ? `แสดงรายการเครื่องดักของแผนก "${selectedInspectionDept}" ณ วันที่ ${selectedInspectionDate.split('-').reverse().join('/')}`
+                                  ? selectedInspectionDept === 'ALL'
+                                    ? `แสดงรายการเครื่องดักของ "ทุกแผนก" ณ วันที่ ${selectedInspectionDate.split('-').reverse().join('/')}`
+                                    : `แสดงรายการเครื่องดักของแผนก "${selectedInspectionDept}" ณ วันที่ ${selectedInspectionDate.split('-').reverse().join('/')}`
                                   : 'กรุณาเลือกแผนกและระบุวันที่ตรวจนับที่แผงควบคุมซ้ายมือ เพื่อเรียกดูตารางข้อมูล'}
                               </p>
                             </div>
@@ -2981,11 +2990,11 @@ export default function AdminPage() {
                           {selectedInspectionDept && (
                             <button
                               type="button"
-                              onClick={() => handleOpenAddPointFromInspection('light_traps', selectedInspectionDept)}
+                              onClick={() => handleOpenAddPointFromInspection('light_traps', selectedInspectionDept === 'ALL' ? (deriveDepartmentsList()[0] || '') : selectedInspectionDept)}
                               className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1 shadow-sm cursor-pointer"
                             >
                               <Plus className="w-3.5 h-3.5 stroke-[3]" />
-                              <span>+ เพิ่มเครื่องดักในแผนกนี้</span>
+                              <span>{selectedInspectionDept === 'ALL' ? '+ เพิ่มเครื่องดักแมลง' : '+ เพิ่มเครื่องดักในแผนกนี้'}</span>
                             </button>
                           )}
                         </div>
@@ -3002,11 +3011,11 @@ export default function AdminPage() {
                             {selectedInspectionDept && (
                               <button
                                 type="button"
-                                onClick={() => handleOpenAddPointFromInspection('light_traps', selectedInspectionDept)}
+                                onClick={() => handleOpenAddPointFromInspection('light_traps', selectedInspectionDept === 'ALL' ? (deriveDepartmentsList()[0] || '') : selectedInspectionDept)}
                                 className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer"
                               >
                                 <Plus className="w-3.5 h-3.5" />
-                                <span>+ เพิ่มเครื่องดักแมลงจุดแรกในแผนก {selectedInspectionDept}</span>
+                                <span>{selectedInspectionDept === 'ALL' ? '+ เพิ่มเครื่องดักแมลงจุดแรก' : `+ เพิ่มเครื่องดักแมลงจุดแรกในแผนก ${selectedInspectionDept}`}</span>
                               </button>
                             )}
                           </div>
@@ -3027,11 +3036,19 @@ export default function AdminPage() {
                               <tbody className="divide-y divide-slate-100 dark:divide-slate-850">
                                 {inspectionRows.map((row, idx) => {
                                   const storedTraps = getStoredPoints('light_traps');
-                                  const ptObj = storedTraps.find(p => p.name === row.area || row.area?.includes(p.location) || (p.no && row.area?.startsWith(p.no)));
+                                  const ptObj = storedTraps.find(p =>
+                                    (!p.department || !row.department || p.department === row.department) &&
+                                    (p.name === row.area || row.area?.includes(p.location) || (p.no && row.area?.startsWith(p.no)))
+                                  );
 
                                   return (
-                                    <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-850/50 transition-colors">
-                                      <td className="py-3 px-3 font-bold text-slate-800 dark:text-slate-200 max-w-[240px]">
+                                    <tr key={`${row.department || ''}-${row.area}-${idx}`} className="hover:bg-slate-50/50 dark:hover:bg-slate-850/50 transition-colors">
+                                      <td className="py-3 px-3 font-bold text-slate-800 dark:text-slate-200 max-w-[260px]">
+                                        {selectedInspectionDept === 'ALL' && row.department && (
+                                          <span className="inline-block px-2 py-0.5 mb-1 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 text-[10px] font-bold">
+                                            แผนก {row.department}
+                                          </span>
+                                        )}
                                         <div className="truncate" title={row.area}>{row.area}</div>
                                       </td>
                                       <td className="py-3 px-2 text-center">
@@ -3087,7 +3104,7 @@ export default function AdminPage() {
                                         <div className="flex items-center justify-center gap-1">
                                           <button
                                             type="button"
-                                            onClick={() => handleOpenEditPointFromInspection('light_traps', ptObj || { no: row.area.match(/\((.*?)\)/)?.[0] || '(XX)', location: row.area, department: selectedInspectionDept })}
+                                            onClick={() => handleOpenEditPointFromInspection('light_traps', ptObj || { no: row.area.match(/\((.*?)\)/)?.[0] || '(XX)', location: row.area, department: row.department || selectedInspectionDept })}
                                             title="แก้ไขชื่อหรือตำแหน่งจุดนี้"
                                             className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 hover:text-indigo-600 text-slate-400 transition-all cursor-pointer"
                                           >
@@ -3116,15 +3133,17 @@ export default function AdminPage() {
                         {inspectionRows.length > 0 && selectedInspectionDept && (
                           <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center">
                             <span className="text-[11px] text-slate-450">
-                              ทั้งหมด {inspectionRows.length} เครื่อง ในแผนก {selectedInspectionDept}
+                              {selectedInspectionDept === 'ALL'
+                                ? `ทั้งหมด ${inspectionRows.length} เครื่อง (ทุกแผนก)`
+                                : `ทั้งหมด ${inspectionRows.length} เครื่อง ในแผนก ${selectedInspectionDept}`}
                             </span>
                             <button
                               type="button"
-                              onClick={() => handleOpenAddPointFromInspection('light_traps', selectedInspectionDept)}
+                              onClick={() => handleOpenAddPointFromInspection('light_traps', selectedInspectionDept === 'ALL' ? (deriveDepartmentsList()[0] || '') : selectedInspectionDept)}
                               className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer"
                             >
                               <Plus className="w-3.5 h-3.5" />
-                              <span>+ เพิ่มเครื่องดักในแผนกนี้</span>
+                              <span>{selectedInspectionDept === 'ALL' ? '+ เพิ่มเครื่องดักแมลง' : '+ เพิ่มเครื่องดักในแผนกนี้'}</span>
                             </button>
                           </div>
                         )}
