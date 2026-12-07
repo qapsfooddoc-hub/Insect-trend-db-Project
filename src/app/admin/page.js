@@ -4134,7 +4134,7 @@ export default function AdminPage() {
                       </button>
                       <button
                         onClick={() => setIsBackupModalOpen(true)}
-                        className="w-full py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-emerald-650 via-teal-650 to-indigo-650 hover:from-emerald-700 hover:to-indigo-700 text-white text-xs font-bold shadow-sm cursor-pointer flex items-center justify-center gap-1.5 transition-all"
+                        className="w-full py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 hover:from-emerald-700 hover:to-indigo-700 text-white text-xs font-bold shadow-sm cursor-pointer flex items-center justify-center gap-1.5 transition-all"
                       >
                         <HardDrive className="w-3.5 h-3.5 text-emerald-200" />
                         <span>💾 ศูนย์สำรองและกู้คืนข้อมูล (Save to Drive / Backup)</span>
