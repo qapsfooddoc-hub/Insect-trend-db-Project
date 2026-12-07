@@ -438,7 +438,8 @@ const generatePresentationSummary = (chartData) => {
 };
 
 const getDeptDetailedDataForPresentation = (deptName, month, year, allInspections, isDemoMode) => {
-  const traps = DEPT_TRAPS_MAPPING[deptName] || [];
+  const dynamicMapping = typeof window !== 'undefined' ? deriveDeptTrapsMapping() : DEPT_TRAPS_MAPPING;
+  const traps = dynamicMapping[deptName] || DEPT_TRAPS_MAPPING[deptName] || [];
   
   const hasDataForFilter = allInspections.some(item => {
     if (!item.inspected_at) return false;
@@ -473,6 +474,7 @@ const getDeptDetailedDataForPresentation = (deptName, month, year, allInspection
   return traps.map(trap => {
     const label = trap;
     const totals = { flies: 0, mosquitoes: 0, ants: 0, others: 0 };
+    const exactPrefix = `${deptName}: ${trap}`;
     
     allInspections.forEach(item => {
       if (!item.inspected_at) return;
@@ -480,8 +482,10 @@ const getDeptDetailedDataForPresentation = (deptName, month, year, allInspection
       const itemYear = String(date.getFullYear());
       const months = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
       const itemMonthName = months[date.getMonth()];
+      const areaStr = item.area || '';
+      const isTrapMatch = areaStr === exactPrefix || (!areaStr.includes(': ') && areaStr.includes(trap));
       
-      if (itemYear === year && itemMonthName === month && item.area && item.area.includes(trap)) {
+      if (itemYear === year && itemMonthName === month && isTrapMatch) {
         const type = item.insect_type;
         const count = Number(item.count) || 0;
         if (type.includes('Flies')) totals.flies += count;
@@ -1619,8 +1623,8 @@ export default function AdminPage() {
     setInspectionRows(rows);
   };
 
-  // Load Cockroach Inspection Data
-  const loadCockroachInspectionData = (month, year) => {
+  // Load Cockroach Inspection Data (localStorage + Supabase /api/pest-records)
+  const loadCockroachInspectionData = async (month, year) => {
     const points = deriveCockroachPoints(null, true);
     const key = `cockroach_daily_${year}_${month}`;
     let savedRecords = {};
@@ -1633,6 +1637,29 @@ export default function AdminPage() {
           savedRecords = parsed.records || {};
           storedReason = parsed.editReason || '';
         } catch (e) {}
+      }
+    }
+
+    if (Object.keys(savedRecords).length === 0) {
+      try {
+        const res = await fetch(`/api/pest-records?type=cockroaches&year=${encodeURIComponent(year)}&month=${encodeURIComponent(month)}`, { cache: 'no-store' });
+        const result = await res.json();
+        const dbRow = res.ok && Array.isArray(result.data) ? result.data[0] : null;
+        if (dbRow) {
+          if (dbRow.daily_records && Object.keys(dbRow.daily_records).length > 0) {
+            savedRecords = dbRow.daily_records;
+          } else if (dbRow.point_totals) {
+            points.forEach(pt => {
+              const totalVal = dbRow.point_totals[pt.id] ?? dbRow.point_totals[pt.no] ?? dbRow.point_totals[String(pt.no).padStart(2, '0')];
+              if (totalVal !== undefined) {
+                savedRecords[pt.id] = { german: totalVal, american: 0, total: Number(totalVal) || 0, notes: '' };
+              }
+            });
+          }
+          if (!storedReason && dbRow.notes) storedReason = dbRow.notes;
+        }
+      } catch (e) {
+        console.warn('Could not fetch cockroach records from API:', e);
       }
     }
 
@@ -1656,8 +1683,8 @@ export default function AdminPage() {
     setCockroachEditReason(storedReason);
   };
 
-  // Load Rodent Inspection Data
-  const loadRodentInspectionData = (month, year) => {
+  // Load Rodent Inspection Data (localStorage + Supabase /api/pest-records)
+  const loadRodentInspectionData = async (month, year) => {
     const stations = deriveRodentStations(null, true);
     const key = `rodent_${year}_${month}`;
     let savedRecords = {};
@@ -1670,6 +1697,22 @@ export default function AdminPage() {
           savedRecords = parsed.records || {};
           storedReason = parsed.editReason || '';
         } catch (e) {}
+      }
+    }
+
+    if (Object.keys(savedRecords).length === 0) {
+      try {
+        const res = await fetch(`/api/pest-records?type=rodents&year=${encodeURIComponent(year)}&month=${encodeURIComponent(month)}`, { cache: 'no-store' });
+        const result = await res.json();
+        const dbRow = res.ok && Array.isArray(result.data) ? result.data[0] : null;
+        if (dbRow) {
+          if (dbRow.station_totals && Object.keys(dbRow.station_totals).length > 0) {
+            savedRecords = dbRow.station_totals;
+          }
+          if (!storedReason && dbRow.notes) storedReason = dbRow.notes;
+        }
+      } catch (e) {
+        console.warn('Could not fetch rodent records from API:', e);
       }
     }
 
@@ -1697,8 +1740,8 @@ export default function AdminPage() {
     setRodentEditReason(storedReason);
   };
 
-  // Load Lizard Inspection Data
-  const loadLizardInspectionData = (month, year) => {
+  // Load Lizard Inspection Data (localStorage + Supabase /api/pest-records)
+  const loadLizardInspectionData = async (month, year) => {
     const stations = deriveLizardStations(null, true);
     const key = `lizard_daily_${year}_${month}`;
     let savedDaily = {};
@@ -1715,6 +1758,26 @@ export default function AdminPage() {
           savedStationNotes = parsed.stationNotes || {};
           storedReason = parsed.editReason || '';
         } catch (e) {}
+      }
+    }
+
+    if (Object.keys(savedTotals).length === 0 && Object.keys(savedDaily).length === 0) {
+      try {
+        const res = await fetch(`/api/pest-records?type=lizards&year=${encodeURIComponent(year)}&month=${encodeURIComponent(month)}`, { cache: 'no-store' });
+        const result = await res.json();
+        const dbRow = res.ok && Array.isArray(result.data) ? result.data[0] : null;
+        if (dbRow) {
+          savedDaily = dbRow.daily_records || {};
+          stations.forEach((st, idx) => {
+            const colKey = `station_${idx + 1}_total`;
+            if (dbRow[colKey] !== undefined && dbRow[colKey] !== null) {
+              savedTotals[st.id] = dbRow[colKey];
+            }
+          });
+          if (!storedReason && dbRow.notes) storedReason = dbRow.notes;
+        }
+      } catch (e) {
+        console.warn('Could not fetch lizard records from API:', e);
       }
     }
 
@@ -1791,8 +1854,8 @@ export default function AdminPage() {
     setCockroachRows(updated);
   };
 
-  // Save Cockroach Edits
-  const handleSaveCockroachEdits = () => {
+  // Save Cockroach Edits (localStorage + Supabase /api/pest-records)
+  const handleSaveCockroachEdits = async () => {
     if (!cockroachEditReason.trim()) {
       setAdminMessage({ text: 'กรุณาระบุเหตุผลที่แก้ไขข้อมูลก่อนบันทึก', type: 'error' });
       return;
@@ -1801,11 +1864,18 @@ export default function AdminPage() {
       const key = `cockroach_daily_${cockroachYear}_${cockroachMonth}`;
       const recKey = `cockroach_records_${cockroachMonth}_${cockroachYear}`;
       const records = {};
+      const pointTotals = {};
+      let grandTotal = 0;
       cockroachRows.forEach(r => {
+        const g = r.german === '' ? 0 : Number(r.german);
+        const a = r.american === '' ? 0 : Number(r.american);
+        const tot = g + a;
+        grandTotal += tot;
+        pointTotals[r.no || r.id] = tot;
         records[r.id] = {
-          german: r.german === '' ? 0 : Number(r.german),
-          american: r.american === '' ? 0 : Number(r.american),
-          total: r.total,
+          german: g,
+          american: a,
+          total: tot,
           notes: r.notes || ''
         };
       });
@@ -1819,6 +1889,28 @@ export default function AdminPage() {
       };
       localStorage.setItem(key, JSON.stringify(payload));
       localStorage.setItem(recKey, JSON.stringify(payload));
+
+      await fetch('/api/pest-records', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'cockroaches',
+          year: cockroachYear,
+          month: cockroachMonth,
+          grand_total: grandTotal,
+          point_totals: pointTotals,
+          daily_records: records,
+          points_breakdown: cockroachRows.map(r => ({
+            point_no: r.no,
+            point_name: r.name,
+            zone: r.zone,
+            total: r.total
+          })),
+          reporter_name: payload.editedBy,
+          notes: payload.editReason
+        })
+      });
+
       setAdminMessage({ text: `บันทึกข้อมูลผลตรวจนับบ้านแมลงสาบ (${cockroachMonth} ${cockroachYear}) เรียบร้อยแล้ว`, type: 'success' });
     } catch (err) {
       console.error(err);
@@ -1854,8 +1946,8 @@ export default function AdminPage() {
     setRodentRows(updated);
   };
 
-  // Save Rodent Edits
-  const handleSaveRodentEdits = () => {
+  // Save Rodent Edits (localStorage + Supabase /api/pest-records)
+  const handleSaveRodentEdits = async () => {
     if (!rodentEditReason.trim()) {
       setAdminMessage({ text: 'กรุณาระบุเหตุผลที่แก้ไขข้อมูลก่อนบันทึก', type: 'error' });
       return;
@@ -1864,13 +1956,18 @@ export default function AdminPage() {
       const key = `rodent_${rodentYear}_${rodentMonth}`;
       const recKey = `rodent_records_${rodentMonth}_${rodentYear}`;
       const records = {};
+      let totalRatsFound = 0;
+      let stationsWithActivity = 0;
       rodentRows.forEach(r => {
+        const tot = Number(r.total) || 0;
+        totalRatsFound += tot;
+        if (tot > 0) stationsWithActivity += 1;
         records[r.id] = {
           bait: r.bait === '' ? 0 : Number(r.bait),
           cage: r.cage === '' ? 0 : Number(r.cage),
           bucket: r.bucket === '' ? 0 : Number(r.bucket),
           rat: r.rat === '' ? 0 : Number(r.rat),
-          total: r.total,
+          total: tot,
           notes: r.notes || ''
         };
       });
@@ -1884,6 +1981,23 @@ export default function AdminPage() {
       };
       localStorage.setItem(key, JSON.stringify(payload));
       localStorage.setItem(recKey, JSON.stringify(payload));
+
+      await fetch('/api/pest-records', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'rodents',
+          year: rodentYear,
+          month: rodentMonth,
+          total_stations: rodentRows.length,
+          total_rats_found: totalRatsFound,
+          stations_with_activity: stationsWithActivity,
+          station_totals: records,
+          inspector_name: payload.editedBy,
+          notes: payload.editReason
+        })
+      });
+
       setAdminMessage({ text: `บันทึกข้อมูลผลตรวจนับกับดักหนู (${rodentMonth} ${rodentYear}) เรียบร้อยแล้ว`, type: 'success' });
     } catch (err) {
       console.error(err);
@@ -1918,8 +2032,8 @@ export default function AdminPage() {
     setLizardRows(updated);
   };
 
-  // Save Lizard Edits
-  const handleSaveLizardEdits = () => {
+  // Save Lizard Edits (localStorage + Supabase /api/pest-records)
+  const handleSaveLizardEdits = async () => {
     if (!lizardEditReason.trim()) {
       setAdminMessage({ text: 'กรุณาระบุเหตุผลที่แก้ไขข้อมูลก่อนบันทึก', type: 'error' });
       return;
@@ -1928,9 +2042,12 @@ export default function AdminPage() {
       const key = `lizard_daily_${lizardYear}_${lizardMonth}`;
       const recKey = `lizard_records_${lizardMonth}_${lizardYear}`;
       const monthlyTotals = {};
+      const apiTotals = {};
       const stationNotes = {};
-      lizardRows.forEach(r => {
-        monthlyTotals[r.id] = r.count === '' ? 0 : Number(r.count);
+      lizardRows.forEach((r, idx) => {
+        const val = r.count === '' ? 0 : Number(r.count);
+        monthlyTotals[r.id] = val;
+        apiTotals[idx + 1] = val;
         if (r.notes) stationNotes[r.id] = r.notes;
       });
       const existing = localStorage.getItem(key);
@@ -1951,6 +2068,21 @@ export default function AdminPage() {
       };
       localStorage.setItem(key, JSON.stringify(payload));
       localStorage.setItem(recKey, JSON.stringify(payload));
+
+      await fetch('/api/pest-records', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'lizards',
+          year: lizardYear,
+          month: lizardMonth,
+          totals: apiTotals,
+          daily_records: payload.records,
+          reporter_name: payload.editedBy,
+          notes: payload.editReason
+        })
+      });
+
       setAdminMessage({ text: `บันทึกข้อมูลผลตรวจนับกับดักจิ้งจก (${lizardMonth} ${lizardYear}) เรียบร้อยแล้ว`, type: 'success' });
     } catch (err) {
       console.error(err);
@@ -4061,19 +4193,24 @@ export default function AdminPage() {
                       )}
 
                       {/* Traps List in this department */}
-                      <div className="space-y-1 mt-1">
-                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
-                          รายการเครื่องดัก ({DEPT_TRAPS_MAPPING[selectedPresDept]?.length || 0} เครื่อง):
-                        </p>
-                        <div className="flex flex-col gap-1 max-h-32 overflow-y-auto no-scrollbar pr-1 text-[10px] font-bold text-slate-600 dark:text-slate-400">
-                          {DEPT_TRAPS_MAPPING[selectedPresDept]?.map((t, idx) => (
-                            <div key={idx} className="flex items-center gap-1.5 bg-white dark:bg-slate-900 px-2 py-1 rounded-lg border border-slate-100 dark:border-slate-800">
-                              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0" />
-                              <span className="truncate">{t}</span>
+                      {(() => {
+                        const presTraps = deriveDeptTrapsMapping()[selectedPresDept] || DEPT_TRAPS_MAPPING[selectedPresDept] || [];
+                        return (
+                          <div className="space-y-1 mt-1">
+                            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                              รายการเครื่องดัก ({presTraps.length} เครื่อง):
+                            </p>
+                            <div className="flex flex-col gap-1 max-h-32 overflow-y-auto no-scrollbar pr-1 text-[10px] font-bold text-slate-600 dark:text-slate-400">
+                              {presTraps.map((t, idx) => (
+                                <div key={idx} className="flex items-center gap-1.5 bg-white dark:bg-slate-900 px-2 py-1 rounded-lg border border-slate-100 dark:border-slate-800">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0" />
+                                  <span className="truncate">{t}</span>
+                                </div>
+                              ))}
                             </div>
-                          ))}
-                        </div>
-                      </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
