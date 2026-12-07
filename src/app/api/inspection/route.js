@@ -132,6 +132,120 @@ export async function GET() {
   }
 }
 
+const INSECT_TYPES = ['flies', 'mosquitoes', 'ants', 'others'];
+const INSECT_DISPLAY_NAMES = {
+  flies: 'Flies (แมลงวัน)',
+  mosquitoes: 'Mosquitoes (ยุง)',
+  ants: 'Ants (มด)',
+  others: 'Others (แมลงอื่นๆ)'
+};
+
+function buildInspectionRecords(normalizedWeekDate, rows) {
+  const records = [];
+  for (const row of rows) {
+    const areaName = row.area?.trim();
+    if (!areaName) continue;
+
+    for (const type of INSECT_TYPES) {
+      const countValue = parseInt(row[type], 10);
+      const count = isNaN(countValue) ? 0 : Math.max(0, countValue);
+      records.push({
+        inspected_at: normalizedWeekDate,
+        area: areaName,
+        insect_type: INSECT_DISPLAY_NAMES[type] || type,
+        count,
+        details: type === 'others' ? (row.othersDetails || []) : null
+      });
+    }
+  }
+  return records;
+}
+
+async function upsertInspectionRecords(normalizedWeekDate, records) {
+  if (!isSupabaseConfigured()) {
+    for (const rec of records) {
+      const existingIdx = global.mockInspections.findIndex(r =>
+        r.inspected_at === rec.inspected_at &&
+        r.area === rec.area &&
+        r.insect_type === rec.insect_type
+      );
+      if (existingIdx !== -1) {
+        global.mockInspections[existingIdx].count = rec.count;
+        global.mockInspections[existingIdx].details = rec.details;
+      } else {
+        global.mockInspections.push({
+          id: `mock-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+          ...rec,
+          created_at: new Date().toISOString()
+        });
+      }
+    }
+    return { isDemo: true };
+  }
+
+  const uniqueAreas = [...new Set(records.map(r => r.area))];
+  const { data: existingRows, error: fetchError } = await supabase
+    .from('insect_inspections')
+    .select('id, area, insect_type')
+    .eq('inspected_at', normalizedWeekDate)
+    .in('area', uniqueAreas);
+
+  if (fetchError) throw fetchError;
+
+  const existingByKey = new Map();
+  for (const row of existingRows || []) {
+    const key = `${row.area}::${row.insect_type}`;
+    if (!existingByKey.has(key)) existingByKey.set(key, []);
+    existingByKey.get(key).push(row.id);
+  }
+
+  const toInsert = [];
+  const extraIdsToDelete = [];
+  const updatePromises = [];
+
+  for (const rec of records) {
+    const key = `${rec.area}::${rec.insect_type}`;
+    const matchingIds = existingByKey.get(key) || [];
+    if (matchingIds.length > 0) {
+      matchingIds.sort((a, b) => b - a);
+      const [keepId, ...dupIds] = matchingIds;
+      if (dupIds.length > 0) extraIdsToDelete.push(...dupIds);
+      updatePromises.push(
+        supabase
+          .from('insect_inspections')
+          .update({ count: rec.count, details: rec.details })
+          .eq('id', keepId)
+      );
+    } else {
+      toInsert.push(rec);
+    }
+  }
+
+  if (updatePromises.length > 0) {
+    const updateResults = await Promise.all(updatePromises);
+    for (const res of updateResults) {
+      if (res.error) throw res.error;
+    }
+  }
+
+  if (extraIdsToDelete.length > 0) {
+    const { error: delError } = await supabase
+      .from('insect_inspections')
+      .delete()
+      .in('id', extraIdsToDelete);
+    if (delError) throw delError;
+  }
+
+  if (toInsert.length > 0) {
+    const { error: insertError } = await supabase
+      .from('insect_inspections')
+      .insert(toInsert);
+    if (insertError) throw insertError;
+  }
+
+  return { isDemo: false };
+}
+
 export async function POST(request) {
   try {
     const body = await request.json();
@@ -197,109 +311,19 @@ export async function POST(request) {
         );
       }
 
-      const insectTypes = ['flies', 'mosquitoes', 'ants', 'others'];
-      const insectDisplayNames = {
-        flies: 'Flies (แมลงวัน)',
-        mosquitoes: 'Mosquitoes (ยุง)',
-        ants: 'Ants (มด)',
-        others: 'Others (แมลงอื่นๆ)'
-      };
-
-      if (!isSupabaseConfigured()) {
-        // Update in-memory global store
-        for (const row of rows) {
-          const areaName = row.area?.trim();
-          if (!areaName) continue;
-
-          for (const type of insectTypes) {
-            const countValue = parseInt(row[type], 10);
-            const count = isNaN(countValue) ? 0 : Math.max(0, countValue);
-            const insectType = insectDisplayNames[type] || type;
-            const details = type === 'others' ? (row.othersDetails || []) : null;
-
-            const existingIdx = global.mockInspections.findIndex(r => 
-              r.inspected_at === normalizedWeekDate &&
-              r.area === areaName &&
-              r.insect_type === insectType
-            );
-
-            if (existingIdx !== -1) {
-              global.mockInspections[existingIdx].count = count;
-              global.mockInspections[existingIdx].details = details;
-            } else {
-              global.mockInspections.push({
-                id: `mock-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
-                inspected_at: normalizedWeekDate,
-                area: areaName,
-                insect_type: insectType,
-                count: count,
-                details: details,
-                created_at: new Date().toISOString()
-              });
-            }
-          }
-        }
-
-        return NextResponse.json({
-          success: true,
-          message: 'Demo Mode: Inspection records updated successfully in-memory.',
-          isDemo: true
-        });
-      }
-
-      // Supabase Update
-      for (const row of rows) {
-        const areaName = row.area?.trim();
-        if (!areaName) continue;
-
-        for (const type of insectTypes) {
-          const countValue = parseInt(row[type], 10);
-          const count = isNaN(countValue) ? 0 : Math.max(0, countValue);
-          const insectType = insectDisplayNames[type] || type;
-          const details = type === 'others' ? (row.othersDetails || []) : null;
-
-          // Check if record exists
-          const { data: existing, error: selectError } = await supabase
-            .from('insect_inspections')
-            .select('id')
-            .eq('inspected_at', normalizedWeekDate)
-            .eq('area', areaName)
-            .eq('insect_type', insectType)
-            .maybeSingle();
-
-          if (selectError) throw selectError;
-
-          if (existing) {
-            // Update
-            const { error: updateError } = await supabase
-              .from('insect_inspections')
-              .update({ count, details })
-              .eq('id', existing.id);
-            if (updateError) throw updateError;
-          } else {
-            // Insert
-            const { error: insertError } = await supabase
-              .from('insect_inspections')
-              .insert({
-                inspected_at: normalizedWeekDate,
-                area: areaName,
-                insect_type: insectType,
-                count,
-                details
-              });
-            if (insertError) throw insertError;
-          }
-        }
-      }
+      const records = buildInspectionRecords(normalizedWeekDate, rows);
+      const { isDemo } = await upsertInspectionRecords(normalizedWeekDate, records);
 
       return NextResponse.json({
         success: true,
-        message: 'Successfully updated inspection records.',
-        isDemo: false
+        message: isDemo
+          ? 'Demo Mode: Inspection records updated successfully in-memory.'
+          : 'Successfully updated inspection records.',
+        isDemo
       });
     }
 
-    // 3. DEFAULT: CREATE ACTION
+    // 3. DEFAULT: CREATE ACTION (upserts by date + area + insect_type to prevent duplicates)
     if (!weekDate || !rows || !Array.isArray(rows)) {
       return NextResponse.json(
         { error: 'Invalid input. Please provide weekDate and rows array.' },
@@ -307,32 +331,7 @@ export async function POST(request) {
       );
     }
 
-    const records = [];
-    const insectTypes = ['flies', 'mosquitoes', 'ants', 'others'];
-    const insectDisplayNames = {
-      flies: 'Flies (แมลงวัน)',
-      mosquitoes: 'Mosquitoes (ยุง)',
-      ants: 'Ants (มด)',
-      others: 'Others (แมลงอื่นๆ)'
-    };
-
-    for (const row of rows) {
-      const areaName = row.area?.trim();
-      if (!areaName) continue;
-
-      for (const type of insectTypes) {
-        const countValue = parseInt(row[type], 10);
-        const count = isNaN(countValue) ? 0 : Math.max(0, countValue);
-        
-        records.push({
-          inspected_at: normalizedWeekDate,
-          area: areaName,
-          insect_type: insectDisplayNames[type] || type,
-          count: count,
-          details: type === 'others' ? (row.othersDetails || []) : null
-        });
-      }
-    }
+    const records = buildInspectionRecords(normalizedWeekDate, rows);
 
     if (records.length === 0) {
       return NextResponse.json(
@@ -341,40 +340,16 @@ export async function POST(request) {
       );
     }
 
-    if (!isSupabaseConfigured()) {
-      // Push to in-memory global store
-      records.forEach(rec => {
-        global.mockInspections.push({
-          id: `mock-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
-          ...rec,
-          created_at: new Date().toISOString()
-        });
-      });
-
-      return NextResponse.json({
-        success: true,
-        message: 'Demo Mode: Data parsed and processed successfully (Simulated Insert).',
-        insertedCount: records.length,
-        isDemo: true,
-        data: records
-      });
-    }
-
-    const { error } = await supabase.from('insect_inspections').insert(records);
-
-    if (error) {
-      console.error('Supabase insert error:', error);
-      return NextResponse.json(
-        { error: error.message || 'Database insertion failed.' },
-        { status: 500 }
-      );
-    }
+    const { isDemo } = await upsertInspectionRecords(normalizedWeekDate, records);
 
     return NextResponse.json({
       success: true,
-      message: 'Successfully inserted raw weekly inspection records.',
+      message: isDemo
+        ? 'Demo Mode: Data parsed and processed successfully (Simulated Upsert).'
+        : 'Successfully saved weekly inspection records.',
       insertedCount: records.length,
-      isDemo: false
+      isDemo,
+      ...(isDemo ? { data: records } : {})
     });
 
   } catch (error) {
