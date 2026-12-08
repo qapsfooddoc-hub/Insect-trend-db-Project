@@ -3890,15 +3890,10 @@ export default function CockroachesPage() {
                 </div>
 
                 {/* 3 Signatures Preview */}
-                <div className="grid grid-cols-3 gap-6 pt-4 border-t border-slate-200 dark:border-slate-800 text-center">
+                <div className="grid grid-cols-2 gap-6 pt-4 border-t border-slate-200 dark:border-slate-800 text-center">
                   <div>
                     <p className="text-xs font-bold text-slate-600 dark:text-slate-400">ผู้จัดทำ:</p>
                     <p className="font-bold text-xs mt-2 text-slate-800 dark:text-slate-200">{reporterName || '........................................'}</p>
-                    <p className="text-[10px] text-slate-400 mt-1">วันที่......./......./.......</p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-600 dark:text-slate-400">หัวหน้าแผนก:</p>
-                    <p className="font-bold text-xs mt-2 text-slate-800 dark:text-slate-200">{reviewerName || '........................................'}</p>
                     <p className="text-[10px] text-slate-400 mt-1">วันที่......./......./.......</p>
                   </div>
                   <div>
@@ -4044,15 +4039,10 @@ export default function CockroachesPage() {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-3 gap-6 pt-4 border-t border-slate-200 dark:border-slate-800 text-center">
+                <div className="grid grid-cols-2 gap-6 pt-4 border-t border-slate-200 dark:border-slate-800 text-center">
                   <div>
                     <p className="text-xs font-bold text-slate-600 dark:text-slate-400">ผู้จัดทำ:</p>
                     <p className="font-bold text-xs mt-2 text-slate-800 dark:text-slate-200">{reporterName || '........................................'}</p>
-                    <p className="text-[10px] text-slate-400 mt-1">วันที่......./......./.......</p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-600 dark:text-slate-400">หัวหน้าแผนก:</p>
-                    <p className="font-bold text-xs mt-2 text-slate-800 dark:text-slate-200">{reviewerName || '........................................'}</p>
                     <p className="text-[10px] text-slate-400 mt-1">วันที่......./......./.......</p>
                   </div>
                   <div>
