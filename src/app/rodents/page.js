@@ -1303,12 +1303,12 @@ export default function RodentsPage() {
                 <div className="grid grid-cols-2 gap-8 pt-4 border-t border-slate-200 dark:border-slate-800 text-center">
                   <div>
                     <p className="text-xs font-bold text-slate-600 dark:text-slate-400">จัดทำโดย:</p>
-                    <p className="font-bold text-xs mt-2 text-slate-800 dark:text-slate-200">{inspectorName || '........................................'}</p>
+                    <p className="font-bold text-xs mt-2 text-slate-800 dark:text-slate-200">........................................</p>
                     <p className="text-[10px] text-slate-400 mt-1">วันที่......./......./.......</p>
                   </div>
                   <div>
                     <p className="text-xs font-bold text-slate-600 dark:text-slate-400">รับทราบโดย:</p>
-                    <p className="font-bold text-xs mt-2 text-slate-800 dark:text-slate-200">{reviewerName || '........................................'}</p>
+                    <p className="font-bold text-xs mt-2 text-slate-800 dark:text-slate-200">........................................</p>
                     <p className="text-[10px] text-slate-400 mt-1">วันที่......./......./.......</p>
                   </div>
                 </div>
@@ -1380,12 +1380,12 @@ export default function RodentsPage() {
                 <div className="grid grid-cols-2 gap-8 pt-4 border-t border-slate-200 dark:border-slate-800 text-center">
                   <div>
                     <p className="text-xs font-bold text-slate-600 dark:text-slate-400">จัดทำโดย:</p>
-                    <p className="font-bold text-xs mt-2 text-slate-800 dark:text-slate-200">{inspectorName || '........................................'}</p>
+                    <p className="font-bold text-xs mt-2 text-slate-800 dark:text-slate-200">........................................</p>
                     <p className="text-[10px] text-slate-400 mt-1">วันที่......./......./.......</p>
                   </div>
                   <div>
                     <p className="text-xs font-bold text-slate-600 dark:text-slate-400">รับทราบโดย:</p>
-                    <p className="font-bold text-xs mt-2 text-slate-800 dark:text-slate-200">{reviewerName || '........................................'}</p>
+                    <p className="font-bold text-xs mt-2 text-slate-800 dark:text-slate-200">........................................</p>
                     <p className="text-[10px] text-slate-400 mt-1">วันที่......./......./.......</p>
                   </div>
                 </div>
