@@ -756,21 +756,6 @@ export default function CockroachesPage() {
     }
   };
 
-  // Auto-mark Sundays as '-' (ignoring days already marked as 'วาง')
-  const autoFillSundays = () => {
-    const monthIndex = MONTH_NAMES.indexOf(selectedMonth);
-    const yearCE = parseInt(selectedYear, 10) - 543;
-    const maxDays = new Date(yearCE, monthIndex + 1, 0).getDate();
-    const sundays = [];
-    for (let d = 1; d <= maxDays; d++) {
-      const date = new Date(yearCE, monthIndex, d);
-      if (date.getDay() === 0 && !placementDays.includes(d)) {
-        sundays.push(d);
-      }
-    }
-    applyHolidayDays([...holidayDays, ...sundays]);
-  };
-
   // Fill remaining empty cells with 0
   const fillRemainingZeros = () => {
     const monthIndex = MONTH_NAMES.indexOf(selectedMonth);
@@ -3418,15 +3403,6 @@ export default function CockroachesPage() {
 
                 {/* Fast Action Tools */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={autoFillSundays}
-                    title="ใส่วันหยุด (-) ให้วันอาทิตย์ทุกสัปดาห์ในเดือนนี้"
-                    className="px-2.5 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                  >
-                    <span>⛔ วันอาทิตย์ (-)</span>
-                  </button>
-
                   <button
                     type="button"
                     onClick={fillRemainingZeros}
