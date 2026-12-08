@@ -271,6 +271,9 @@ export default function CockroachesPage() {
   const [selectedPrintZone, setSelectedPrintZone] = useState('โรงอาหารตัดแต่งห้องที่ 1');
   const [placementDays, setPlacementDays] = useState([5, 11, 19, 26]);
   const [placementInput, setPlacementInput] = useState('5, 11, 19, 26');
+  const [holidayDays, setHolidayDays] = useState([]);
+  const [holidayInput, setHolidayInput] = useState('');
+  const [daySelectMode, setDaySelectMode] = useState('placement'); // 'placement' | 'holiday'
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncStatus, setSyncStatus] = useState(null); // { state: 'loading' | 'success' | 'error', message: string }
 
@@ -546,6 +549,22 @@ export default function CockroachesPage() {
             setPlacementDays(finalDays);
             setPlacementInput(finalDays.join(', '));
           }
+          if (parsed.holidayDays && Array.isArray(parsed.holidayDays)) {
+            setHolidayDays(parsed.holidayDays);
+            setHolidayInput(parsed.holidayDays.join(', '));
+          } else {
+            const mIdx = MONTH_NAMES.indexOf(selectedMonth);
+            const yCE = parseInt(selectedYear, 10) - 543;
+            const mDays = new Date(yCE, mIdx + 1, 0).getDate();
+            const detectedHolidays = [];
+            for (let d = 1; d <= mDays; d++) {
+              if (parsed.records?.[1]?.[d] === '-' || parsed.records?.[13]?.[d] === '-') {
+                detectedHolidays.push(d);
+              }
+            }
+            setHolidayDays(detectedHolidays);
+            setHolidayInput(detectedHolidays.join(', '));
+          }
           setReporterName(parsed.reporter || 'อรพิน');
           setReviewerName(parsed.reviewer || 'พัชรินทร์');
           return;
@@ -560,6 +579,21 @@ export default function CockroachesPage() {
             const rec = res.data[0];
             if (rec.daily_records && Object.keys(rec.daily_records).length > 0) {
               setDailyRecords(rec.daily_records);
+              const mIdx = MONTH_NAMES.indexOf(selectedMonth);
+              const yCE = parseInt(selectedYear, 10) - 543;
+              const mDays = new Date(yCE, mIdx + 1, 0).getDate();
+              const detectedPlace = [];
+              const detectedHol = [];
+              for (let d = 1; d <= mDays; d++) {
+                if (rec.daily_records?.[1]?.[d] === 'วาง' || rec.daily_records?.[13]?.[d] === 'วาง') detectedPlace.push(d);
+                else if (rec.daily_records?.[1]?.[d] === '-' || rec.daily_records?.[13]?.[d] === '-') detectedHol.push(d);
+              }
+              if (detectedPlace.length > 0) {
+                setPlacementDays(detectedPlace);
+                setPlacementInput(detectedPlace.join(', '));
+              }
+              setHolidayDays(detectedHol);
+              setHolidayInput(detectedHol.join(', '));
               if (rec.reporter_name) setReporterName(rec.reporter_name);
               if (rec.reviewer_name) setReviewerName(rec.reviewer_name);
               try {
@@ -576,11 +610,15 @@ export default function CockroachesPage() {
 
           // Default August data from sample image
           if (selectedMonth === 'สิงหาคม') {
+            setHolidayDays([]);
+            setHolidayInput('');
             loadAugustSampleData();
           } else {
             const defaultDays = [1, 8, 15, 22, 29];
             setPlacementDays(defaultDays);
             setPlacementInput(defaultDays.join(', '));
+            setHolidayDays([]);
+            setHolidayInput('');
             const init = {};
             for (let p = 1; p <= 23; p++) {
               init[p] = {};
@@ -593,11 +631,15 @@ export default function CockroachesPage() {
         })
         .catch(() => {
           if (selectedMonth === 'สิงหาคม') {
+            setHolidayDays([]);
+            setHolidayInput('');
             loadAugustSampleData();
           } else {
             const defaultDays = [1, 8, 15, 22, 29];
             setPlacementDays(defaultDays);
             setPlacementInput(defaultDays.join(', '));
+            setHolidayDays([]);
+            setHolidayInput('');
             const init = {};
             for (let p = 1; p <= 23; p++) {
               init[p] = {};
@@ -617,6 +659,13 @@ export default function CockroachesPage() {
     const sorted = [...new Set(daysArray.filter(d => d >= 1 && d <= 31))].sort((a, b) => a - b);
     setPlacementDays(sorted);
     setPlacementInput(sorted.join(', '));
+
+    // Remove overlapping days from holidayDays so placement & holiday stay separate
+    setHolidayDays(prev => {
+      const filtered = prev.filter(d => !sorted.includes(d));
+      if (filtered.length !== prev.length) setHolidayInput(filtered.join(', '));
+      return filtered;
+    });
 
     setDailyRecords(prev => {
       const next = {};
@@ -652,6 +701,61 @@ export default function CockroachesPage() {
     applyPlacementDays(nextDays);
   };
 
+  // Apply holiday days ('-') to all 23 points
+  const applyHolidayDays = (daysArray) => {
+    const sorted = [...new Set(daysArray.filter(d => d >= 1 && d <= 31))].sort((a, b) => a - b);
+    setHolidayDays(sorted);
+    setHolidayInput(sorted.join(', '));
+
+    // Remove overlapping days from placementDays so placement & holiday stay separate
+    setPlacementDays(prev => {
+      const filtered = prev.filter(d => !sorted.includes(d));
+      if (filtered.length !== prev.length) setPlacementInput(filtered.join(', '));
+      return filtered;
+    });
+
+    setDailyRecords(prev => {
+      const next = {};
+      for (let p = 1; p <= 23; p++) {
+        next[p] = { ...(prev[p] || {}) };
+        for (let d = 1; d <= 31; d++) {
+          if (sorted.includes(d)) {
+            next[p][d] = '-';
+          } else if (next[p][d] === '-') {
+            next[p][d] = 0;
+          }
+        }
+      }
+      return next;
+    });
+  };
+
+  const handleApplyHolidayInput = () => {
+    const nums = holidayInput
+      .split(/[,\s]+/)
+      .map(s => parseInt(s.trim(), 10))
+      .filter(n => !isNaN(n) && n >= 1 && n <= 31);
+    applyHolidayDays(nums);
+  };
+
+  const toggleHolidayDay = (dayNum) => {
+    let nextDays;
+    if (holidayDays.includes(dayNum)) {
+      nextDays = holidayDays.filter(d => d !== dayNum);
+    } else {
+      nextDays = [...holidayDays, dayNum].sort((a, b) => a - b);
+    }
+    applyHolidayDays(nextDays);
+  };
+
+  const handleToggleDayByMode = (dayNum) => {
+    if (daySelectMode === 'holiday') {
+      toggleHolidayDay(dayNum);
+    } else {
+      togglePlacementDay(dayNum);
+    }
+  };
+
   // Auto-mark Sundays as '-' (ignoring days already marked as 'วาง')
   const autoFillSundays = () => {
     const monthIndex = MONTH_NAMES.indexOf(selectedMonth);
@@ -660,23 +764,11 @@ export default function CockroachesPage() {
     const sundays = [];
     for (let d = 1; d <= maxDays; d++) {
       const date = new Date(yearCE, monthIndex, d);
-      if (date.getDay() === 0) {
+      if (date.getDay() === 0 && !placementDays.includes(d)) {
         sundays.push(d);
       }
     }
-
-    setDailyRecords(prev => {
-      const next = {};
-      for (let p = 1; p <= 23; p++) {
-        next[p] = { ...(prev[p] || {}) };
-        sundays.forEach(d => {
-          if (next[p][d] !== 'วาง') {
-            next[p][d] = '-';
-          }
-        });
-      }
-      return next;
-    });
+    applyHolidayDays([...holidayDays, ...sundays]);
   };
 
   // Fill remaining empty cells with 0
@@ -692,7 +784,7 @@ export default function CockroachesPage() {
         for (let d = 1; d <= 31; d++) {
           if (d <= maxDays) {
             if (next[p][d] === '' || next[p][d] === undefined || next[p][d] === null) {
-              next[p][d] = placementDays.includes(d) ? 'วาง' : 0;
+              next[p][d] = placementDays.includes(d) ? 'วาง' : holidayDays.includes(d) ? '-' : 0;
             }
           } else {
             next[p][d] = '-';
@@ -710,7 +802,7 @@ export default function CockroachesPage() {
       for (let p = 1; p <= 23; p++) {
         init[p] = {};
         for (let d = 1; d <= 31; d++) {
-          init[p][d] = placementDays.includes(d) ? 'วาง' : '';
+          init[p][d] = placementDays.includes(d) ? 'วาง' : holidayDays.includes(d) ? '-' : '';
         }
       }
       setDailyRecords(init);
@@ -965,6 +1057,7 @@ export default function CockroachesPage() {
       const payload = {
         records: dailyRecords,
         placementDays: placementDays,
+        holidayDays: holidayDays,
         reporter: reporterName,
         reviewer: reviewerName,
         grandTotal: monthlyGrandTotal,
@@ -3306,16 +3399,19 @@ export default function CockroachesPage() {
                     <CalendarDays className="w-4 h-4" />
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <h4 className="text-sm font-black text-slate-900 dark:text-white">
                         รอบการวางบ้านแมลงสาบ ประจำเดือน{selectedMonth}
                       </h4>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-300 border border-blue-200 dark:border-blue-700">
                         {placementDays.length} วันวาง: {placementDays.length > 0 ? placementDays.join(', ') : 'ยังไม่ได้ระบุ'}
                       </span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-300 border border-rose-200 dark:border-rose-700">
+                        {holidayDays.length} วันหยุด (-): {holidayDays.length > 0 ? holidayDays.join(', ') : 'ยังไม่ได้ระบุ'}
+                      </span>
                     </div>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      กำหนดวันที่เปลี่ยนบ้านใหม่ (ระบบจะใส่คำว่า <b>"วาง"</b> ให้ครบ {customPoints.length} จุดทันที) วันที่เหลือจะเป็นการตรวจนับตัวเลข
+                      กำหนดวันที่เปลี่ยนบ้านใหม่ (<b>"วาง"</b>) และวันหยุด (<b>"-"</b>) แยกกันได้ตามต้องการ ระบบจะใส่ให้ครบ {customPoints.length} จุดทันที
                     </p>
                   </div>
                 </div>
@@ -3352,36 +3448,87 @@ export default function CockroachesPage() {
                 </div>
               </div>
 
-              {/* Way 1: Text Input with Apply Button */}
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2 text-xs">
-                <span className="font-bold text-slate-700 dark:text-slate-300 shrink-0">
-                  วิธีที่ 1 พิมพ์วันที่วาง (คั่นด้วยจุลภาค):
-                </span>
-                <div className="flex items-center gap-2 flex-1 max-w-md">
-                  <input
-                    type="text"
-                    value={placementInput}
-                    onChange={(e) => setPlacementInput(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleApplyPlacementInput()}
-                    placeholder="เช่น 5, 11, 19, 26"
-                    className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700/60 rounded-xl font-bold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500 text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleApplyPlacementInput}
-                    className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-bold transition-all cursor-pointer whitespace-nowrap shadow-xs"
-                  >
-                    กำหนด "วาง" ทันที
-                  </button>
+              {/* Way 1: Text Inputs for Placement & Holiday (Separated) */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <span className="font-bold text-blue-700 dark:text-blue-300 shrink-0">
+                    วิธีที่ 1 พิมพ์วันที่วาง (คั่นด้วยจุลภาค):
+                  </span>
+                  <div className="flex items-center gap-2 flex-1">
+                    <input
+                      type="text"
+                      value={placementInput}
+                      onChange={(e) => setPlacementInput(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleApplyPlacementInput()}
+                      placeholder="เช่น 5, 11, 19, 26"
+                      className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 border border-blue-300 dark:border-blue-700/60 rounded-xl font-bold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleApplyPlacementInput}
+                      className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold transition-all cursor-pointer whitespace-nowrap shadow-xs"
+                    >
+                      กำหนด "วาง" ทันที
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <span className="font-bold text-rose-700 dark:text-rose-300 shrink-0">
+                    พิมพ์วันหยุด (-) (คั่นด้วยจุลภาค):
+                  </span>
+                  <div className="flex items-center gap-2 flex-1">
+                    <input
+                      type="text"
+                      value={holidayInput}
+                      onChange={(e) => setHolidayInput(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleApplyHolidayInput()}
+                      placeholder="เช่น 1, 8, 15, 22, 29"
+                      className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-700/60 rounded-xl font-bold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleApplyHolidayInput}
+                      className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-bold transition-all cursor-pointer whitespace-nowrap shadow-xs"
+                    >
+                      กำหนด "หยุด (-)" ทันที
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              {/* Way 2: Interactive Day Pills (1 - 31) */}
+              {/* Way 2: Interactive Day Pills (1 - 31) with Mode Switcher */}
               <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  <span className="font-bold">
-                    วิธีที่ 2 หรือคลิกเลือกวันที่ (คลิกเพื่อเปิด/ปิด "วาง" ทั้ง {customPoints.length} จุด):
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold">
+                      วิธีที่ 2 คลิกเลือกวันที่:
+                    </span>
+                    <div className="inline-flex rounded-xl bg-white dark:bg-slate-900 p-0.5 border border-slate-200 dark:border-slate-700 shadow-2xs">
+                      <button
+                        type="button"
+                        onClick={() => setDaySelectMode('placement')}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          daySelectMode === 'placement'
+                            ? 'bg-blue-600 text-white shadow-xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-blue-600'
+                        }`}
+                      >
+                        🔵 กำหนดวัน "วาง"
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDaySelectMode('holiday')}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          daySelectMode === 'holiday'
+                            ? 'bg-rose-600 text-white shadow-xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-rose-600'
+                        }`}
+                      >
+                        ⛔ กำหนดวัน "หยุด (-)"
+                      </button>
+                    </div>
+                  </div>
                   <div className="flex items-center gap-2">
                     <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800 flex items-center gap-1 shadow-2xs">
                       ⌨️ ใช้ปุ่มลูกศร (↑ ↓ ← →) และ Enter เลื่อนตารางได้เหมือน Excel
@@ -3393,22 +3540,31 @@ export default function CockroachesPage() {
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {Array.from({ length: 31 }, (_, i) => i + 1).map(d => {
-                    const isSelected = placementDays.includes(d);
+                    const isPlacement = placementDays.includes(d);
+                    const isHoliday = holidayDays.includes(d);
                     const isExceed = d > daysInMonth;
                     return (
                       <button
                         key={d}
                         type="button"
                         disabled={isExceed}
-                        onClick={() => togglePlacementDay(d)}
+                        onClick={() => handleToggleDayByMode(d)}
                         className={`w-7 h-7 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer flex items-center justify-center ${
                           isExceed
                             ? 'opacity-20 cursor-not-allowed bg-slate-100 dark:bg-slate-800 text-slate-400'
-                            : isSelected
+                            : isPlacement
                               ? 'bg-blue-600 text-white shadow-sm ring-2 ring-blue-300 dark:ring-blue-700 scale-105'
-                              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-amber-100 dark:hover:bg-amber-950/50 border border-slate-200 dark:border-slate-700'
+                              : isHoliday
+                                ? 'bg-rose-500 text-white shadow-sm ring-2 ring-rose-300 dark:ring-rose-700 scale-105'
+                                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-amber-100 dark:hover:bg-amber-950/50 border border-slate-200 dark:border-slate-700'
                         }`}
-                        title={isExceed ? `เดือนนี้มี ${daysInMonth} วัน` : `วันที่ ${d}: คลิกเพื่อ ${isSelected ? 'ยกเลิกวันวาง' : 'ตั้งเป็นวันวาง'}`}
+                        title={
+                          isExceed
+                            ? `เดือนนี้มี ${daysInMonth} วัน`
+                            : daySelectMode === 'holiday'
+                              ? `วันที่ ${d}: คลิกเพื่อ ${isHoliday ? 'ยกเลิกวันหยุด' : 'ตั้งเป็นวันหยุด (-)'}`
+                              : `วันที่ ${d}: คลิกเพื่อ ${isPlacement ? 'ยกเลิกวันวาง' : 'ตั้งเป็นวันวาง'}`
+                        }
                       >
                         {d}
                       </button>
@@ -3427,24 +3583,38 @@ export default function CockroachesPage() {
                     <th className="py-2 px-3 border-r border-slate-200 dark:border-slate-700 w-44 text-left">ตำแหน่งที่วาง</th>
                     {Array.from({ length: 31 }, (_, i) => i + 1).map(d => {
                       const isPlacement = placementDays.includes(d);
+                      const isHolidayCol = holidayDays.includes(d);
                       const isExceed = d > daysInMonth;
                       return (
                         <th 
                           key={d} 
-                          onClick={() => !isExceed && togglePlacementDay(d)}
-                          title={isExceed ? `เดือนนี้มี ${daysInMonth} วัน` : `คลิกเพื่อเปิด/ปิด "วาง" วันที่ ${d} ทั้ง ${customPoints.length} จุด`}
+                          onClick={() => !isExceed && handleToggleDayByMode(d)}
+                          title={
+                            isExceed
+                              ? `เดือนนี้มี ${daysInMonth} วัน`
+                              : daySelectMode === 'holiday'
+                                ? `คลิกเพื่อเปิด/ปิด "หยุด (-)" วันที่ ${d} ทั้ง ${customPoints.length} จุด`
+                                : `คลิกเพื่อเปิด/ปิด "วาง" วันที่ ${d} ทั้ง ${customPoints.length} จุด`
+                          }
                           className={`py-1.5 px-0.5 border-r border-slate-200 dark:border-slate-700 w-8 font-mono text-[10px] transition-colors select-none ${
                             isExceed
                               ? 'opacity-30 bg-slate-100 dark:bg-slate-800'
                               : isPlacement
                                 ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 cursor-pointer hover:bg-blue-200'
-                                : 'cursor-pointer hover:bg-amber-100 dark:hover:bg-amber-950/40 text-slate-700 dark:text-slate-300'
+                                : isHolidayCol
+                                  ? 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 cursor-pointer hover:bg-rose-200'
+                                  : 'cursor-pointer hover:bg-amber-100 dark:hover:bg-amber-950/40 text-slate-700 dark:text-slate-300'
                           }`}
                         >
                           <div>{d}</div>
                           {isPlacement && (
                             <span className="block text-[8px] font-black text-blue-700 dark:text-blue-300 bg-blue-200/90 dark:bg-blue-900 rounded px-0.5 leading-tight mx-auto max-w-[24px]">
                               วาง
+                            </span>
+                          )}
+                          {isHolidayCol && !isPlacement && (
+                            <span className="block text-[8px] font-black text-rose-700 dark:text-rose-300 bg-rose-200/90 dark:bg-rose-900 rounded px-0.5 leading-tight mx-auto max-w-[24px]">
+                              หยุด
                             </span>
                           )}
                         </th>
