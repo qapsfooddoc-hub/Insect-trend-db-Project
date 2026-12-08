@@ -966,9 +966,20 @@ export default function RodentsPage() {
                     </h3>
                     <p className="text-xs text-slate-400">เปรียบเทียบแนวโน้มรายสถานี ประจำเดือน {selectedMonth} {selectedYear}</p>
                   </div>
-                  <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700">
-                    10 สถานีสโตร์
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700">
+                      10 สถานีสโตร์
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handlePrint('overall')}
+                      className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1 shadow-xs"
+                      title="พิมพ์กราฟแนวโน้มรายเดือน (A4 แนวนอน)"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>พิมพ์กราฟแนวโน้ม</span>
+                    </button>
+                  </div>
                 </div>
                 <div className="h-72 sm:h-80 w-full">
                   {mounted && (

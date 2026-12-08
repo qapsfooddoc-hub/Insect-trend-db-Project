@@ -1292,6 +1292,15 @@ export default function LizardsPage() {
                     </h3>
                     <p className="text-xs text-slate-400">เปรียบเทียบยอดรวมตรวจพบในแต่ละเดือน (ม.ค. - ธ.ค.)</p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => handlePrint('overall')}
+                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
+                    title="พิมพ์กราฟแนวโน้มรายเดือน (A4 แนวนอน)"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>พิมพ์กราฟแนวโน้ม</span>
+                  </button>
                 </div>
                 <div className="h-72 sm:h-80 w-full">
                   {mounted && (
