@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { 
   Plus, Trash2, Save, RotateCcw, AlertTriangle, Sparkles, 
@@ -156,8 +156,8 @@ export default function InspectionPage() {
     setDialog({ isOpen: true, type: 'warning', title, message, onConfirm: null });
   };
 
-  const showConfirmDialog = (title, message, onConfirm) => {
-    setDialog({ isOpen: true, type: 'confirm', title, message, onConfirm });
+  const showConfirmDialog = (title, message, onConfirm, adminLink = false) => {
+    setDialog({ isOpen: true, type: 'confirm', title, message, onConfirm, adminLink });
   };
 
   const closeDialog = () => {
@@ -614,19 +614,15 @@ export default function InspectionPage() {
     );
   };
 
-  // Save weekly checklist
-  const handleSubmit = async () => {
-    if (!weekDate) {
-      showNotification('error', 'กรุณาเลือกวันที่ตรวจนับก่อนทำการบันทึกข้อมูล');
-      showWarningDialog('กรุณาเลือกวันที่', 'กรุณาระบุวันที่ทำการตรวจนับก่อนบันทึกข้อมูล');
-      return;
-    }
-    const emptyAreas = rows.some(r => !r.area.trim());
-    if (emptyAreas) {
-      showNotification('error', 'กรุณาระบุชื่อตำแหน่งเครื่องดักแมลงให้ครบถ้วนก่อนบันทึก');
-      return;
-    }
+  // Check if selected weekDate already has records in system
+  const hasExistingDataForDate = useMemo(() => {
+    if (!weekDate || !Array.isArray(allInspections) || allInspections.length === 0) return false;
+    const rowAreas = new Set(rows.map(r => `${r.dept}: ${r.area}`));
+    return allInspections.some(ins => ins.inspected_at === weekDate && rowAreas.has(ins.area));
+  }, [weekDate, allInspections, rows]);
 
+  // Save weekly checklist
+  const performSubmit = async () => {
     setIsSubmitting(true);
     setNotification(null);
 
@@ -703,6 +699,32 @@ export default function InspectionPage() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleSubmit = () => {
+    if (!weekDate) {
+      showNotification('error', 'กรุณาเลือกวันที่ตรวจนับก่อนทำการบันทึกข้อมูล');
+      showWarningDialog('กรุณาเลือกวันที่', 'กรุณาระบุวันที่ทำการตรวจนับก่อนบันทึกข้อมูล');
+      return;
+    }
+    const emptyAreas = rows.some(r => !r.area.trim());
+    if (emptyAreas) {
+      showNotification('error', 'กรุณาระบุชื่อตำแหน่งเครื่องดักแมลงให้ครบถ้วนก่อนบันทึก');
+      return;
+    }
+
+    if (hasExistingDataForDate) {
+      const thDate = weekDate.split('-').reverse().join('/');
+      showConfirmDialog(
+        'พบข้อมูลวันที่นี้ในระบบแล้ว',
+        `วันที่ ${thDate} มีข้อมูลบันทึกไว้ในระบบแล้ว หากกด "ยืนยันบันทึกทับ" ระบบจะอัปเดตทับข้อมูลเดิม (ไม่สร้างแถวซ้ำ)\n\n💡 แนะนำ: หากต้องการแก้ไขข้อมูลย้อนหลัง ควรแก้ไขผ่านหน้า "แก้ไขปรับปรุงข้อมูลผลตรวจนับ" เพื่อเก็บประวัติ Audit Log ครับ`,
+        performSubmit,
+        true
+      );
+      return;
+    }
+
+    performSubmit();
   };
 
   const showNotification = (type, message, isDemo = false) => {
@@ -919,6 +941,24 @@ export default function InspectionPage() {
         )}
 
 
+
+        {/* Duplicate-date advisory banner */}
+        {mounted && hasExistingDataForDate && (
+          <div className="mb-6 p-4 bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 rounded-3xl flex flex-wrap items-center justify-between gap-3 text-xs font-bold shadow-sm">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <p>
+                วันที่ <strong>{weekDate.split('-').reverse().join('/')}</strong> มีข้อมูลบันทึกไว้ในระบบแล้ว — หากต้องการแก้ไขแนะนำให้ไปที่หน้าแก้ไขข้อมูลเพื่อเก็บประวัติ Audit Log
+              </p>
+            </div>
+            <Link
+              href="/admin"
+              className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-extrabold transition-all whitespace-nowrap shadow-xs"
+            >
+              ไปหน้าแก้ไขข้อมูล (Audit Log)
+            </Link>
+          </div>
+        )}
 
         {/* Auto-approved historical message banner */}
         {mounted && weekDate && isAutoApprovedDate(weekDate) && (
@@ -1503,7 +1543,7 @@ export default function InspectionPage() {
             </div>
 
             {/* Footer Buttons */}
-            <div className="p-4 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800 flex justify-center gap-3">
+            <div className="p-4 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800 flex flex-wrap justify-center gap-2.5">
               {dialog.type === 'confirm' ? (
                 <>
                   <button
@@ -1513,6 +1553,15 @@ export default function InspectionPage() {
                   >
                     ยกเลิก
                   </button>
+                  {dialog.adminLink && (
+                    <Link
+                      href="/admin"
+                      onClick={closeDialog}
+                      className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold rounded-xl transition-all shadow-sm cursor-pointer"
+                    >
+                      ไปหน้าแก้ไข (Audit Log)
+                    </Link>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -1521,7 +1570,7 @@ export default function InspectionPage() {
                     }}
                     className="px-5 py-2 bg-indigo-650 hover:bg-indigo-700 text-white text-xs font-extrabold rounded-xl transition-all shadow-sm cursor-pointer"
                   >
-                    ยืนยัน
+                    {dialog.adminLink ? 'ยืนยันบันทึกทับ' : 'ยืนยัน'}
                   </button>
                 </>
               ) : (
