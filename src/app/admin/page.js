@@ -2848,18 +2848,18 @@ export default function AdminPage() {
               >
                 📝 แก้ไขปรับปรุงข้อมูลผลตรวจนับ
               </button>
+              <button
+                onClick={() => setActiveTab('approvals')}
+                className={`pb-2.5 px-4 text-xs font-black border-b-2 transition-all cursor-pointer ${
+                  activeTab === 'approvals'
+                    ? 'border-indigo-650 text-indigo-650 dark:border-indigo-500 dark:text-indigo-400'
+                    : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                🚀 ส่งอนุมัติรายงานประจำเดือน
+              </button>
               {isAdmin && (
                 <>
-                  <button
-                    onClick={() => setActiveTab('approvals')}
-                    className={`pb-2.5 px-4 text-xs font-black border-b-2 transition-all cursor-pointer ${
-                      activeTab === 'approvals'
-                        ? 'border-indigo-650 text-indigo-650 dark:border-indigo-500 dark:text-indigo-400'
-                        : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    🚀 ส่งอนุมัติรายงานประจำเดือน
-                  </button>
                   <button
                     onClick={() => setActiveTab('presentation')}
                     className={`pb-2.5 px-4 text-xs font-black border-b-2 transition-all cursor-pointer ${
