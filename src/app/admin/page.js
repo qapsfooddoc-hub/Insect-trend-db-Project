@@ -1315,7 +1315,11 @@ export default function AdminPage() {
       const saved = localStorage.getItem('currentSimulatedUser');
       if (saved) {
         try {
-          setCurrentUser(JSON.parse(saved));
+          const parsedUser = JSON.parse(saved);
+          setCurrentUser(parsedUser);
+          if (parsedUser?.role?.toLowerCase() === 'operator') {
+            setActiveTab('inspections');
+          }
         } catch (e) {}
       } else {
         window.location.href = '/login';
@@ -2579,20 +2583,22 @@ export default function AdminPage() {
 
   const userRoleLower = currentUser?.role?.toLowerCase() || '';
   const isAdmin = userRoleLower === 'admin';
+  const isOperator = userRoleLower === 'operator';
+  const canAccessPortal = isAdmin || isOperator;
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 py-10 transition-colors duration-300">
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
-        {!isAdmin ? (
+        {!canAccessPortal ? (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-855 rounded-3xl p-10 text-center shadow-sm max-w-2xl mx-auto mt-10">
             <div className="w-16 h-16 bg-red-50 dark:bg-red-955/20 border border-red-100 dark:border-red-900/30 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl animate-pulse">
               🚫
             </div>
             <h3 className="text-sm sm:text-base font-extrabold text-red-655 dark:text-red-400 mb-2">
-              ปฏิเสธการเข้าถึง - เฉพาะผู้ดูแลระบบ (Admin) เท่านั้น
+              ปฏิเสธการเข้าถึง - เฉพาะผู้ดูแลระบบ (Admin) หรือ Operator เท่านั้น
             </h3>
             <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-semibold max-w-md mx-auto mb-6 leading-relaxed">
-              บัญชีปัจจุบันของคุณคือ <strong>{currentUser?.full_name || 'ไม่ระบุ'}</strong> (บทบาท: {currentUser?.role || 'พนักงานทั่วไป'}) ซึ่งไม่มีสิทธิ์เข้าใช้งานระบบจัดการผู้ใช้ระบบหลังบ้าน กรุณาเข้าสู่ระบบด้วยบัญชีผู้ดูแลระบบเพื่อดำเนินการ
+              บัญชีปัจจุบันของคุณคือ <strong>{currentUser?.full_name || 'ไม่ระบุ'}</strong> (บทบาท: {currentUser?.role || 'พนักงานทั่วไป'}) ซึ่งไม่มีสิทธิ์เข้าใช้งานหน้านี้ กรุณาเข้าสู่ระบบด้วยบัญชี Admin หรือ Operator เพื่อดำเนินการ
             </p>
             <div className="flex justify-center gap-3">
               <Link 
@@ -2615,7 +2621,7 @@ export default function AdminPage() {
             <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
               <div>
                 <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-                  ผู้จัดการระบบหลังบ้าน (Admin Portal)
+                  {isAdmin ? 'ผู้จัดการระบบหลังบ้าน (Admin Portal)' : 'แก้ไขปรับปรุงข้อมูลผลตรวจนับ (Operator)'}
                 </h1>
               </div>
 
@@ -2630,7 +2636,7 @@ export default function AdminPage() {
                 </div>
 
                 <button
-                  onClick={activeTab === 'users' ? fetchUsers : fetchInspections}
+                  onClick={activeTab === 'users' && isAdmin ? fetchUsers : fetchInspections}
                   disabled={isLoading}
                   className="p-2.5 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800 shadow-sm transition-all cursor-pointer"
                 >
@@ -2641,16 +2647,18 @@ export default function AdminPage() {
 
             {/* Navigation Tabs */}
             <div className="flex border-b border-slate-200 dark:border-slate-800 mb-6 gap-2 overflow-x-auto no-scrollbar pb-px">
-              <button
-                onClick={() => setActiveTab('users')}
-                className={`pb-2.5 px-4 text-xs font-black border-b-2 transition-all cursor-pointer ${
-                  activeTab === 'users'
-                    ? 'border-indigo-650 text-indigo-650 dark:border-indigo-500 dark:text-indigo-400'
-                    : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                👥 จัดการบัญชีผู้ใช้ระบบ ({users.length})
-              </button>
+              {isAdmin && (
+                <button
+                  onClick={() => setActiveTab('users')}
+                  className={`pb-2.5 px-4 text-xs font-black border-b-2 transition-all cursor-pointer ${
+                    activeTab === 'users'
+                      ? 'border-indigo-650 text-indigo-650 dark:border-indigo-500 dark:text-indigo-400'
+                      : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+                  }`}
+                >
+                  👥 จัดการบัญชีผู้ใช้ระบบ ({users.length})
+                </button>
+              )}
               <button
                 onClick={() => setActiveTab('inspections')}
                 className={`pb-2.5 px-4 text-xs font-black border-b-2 transition-all cursor-pointer ${
@@ -2661,36 +2669,40 @@ export default function AdminPage() {
               >
                 📝 แก้ไขปรับปรุงข้อมูลผลตรวจนับ
               </button>
-              <button
-                onClick={() => setActiveTab('approvals')}
-                className={`pb-2.5 px-4 text-xs font-black border-b-2 transition-all cursor-pointer ${
-                  activeTab === 'approvals'
-                    ? 'border-indigo-650 text-indigo-650 dark:border-indigo-500 dark:text-indigo-400'
-                    : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                🚀 ส่งอนุมัติรายงานประจำเดือน
-              </button>
-              <button
-                onClick={() => setActiveTab('presentation')}
-                className={`pb-2.5 px-4 text-xs font-black border-b-2 transition-all cursor-pointer ${
-                  activeTab === 'presentation'
-                    ? 'border-indigo-650 text-indigo-650 dark:border-indigo-500 dark:text-indigo-400'
-                    : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                📊 ดึงข้อมูลทำรายงานนำเสนอ
-              </button>
-              <button
-                onClick={() => setActiveTab('points')}
-                className={`pb-2.5 px-4 text-xs font-black border-b-2 transition-all cursor-pointer ${
-                  activeTab === 'points'
-                    ? 'border-indigo-650 text-indigo-650 dark:border-indigo-500 dark:text-indigo-400'
-                    : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                📍 จัดการจุดตรวจและเครื่องดัก (Points & Traps)
-              </button>
+              {isAdmin && (
+                <>
+                  <button
+                    onClick={() => setActiveTab('approvals')}
+                    className={`pb-2.5 px-4 text-xs font-black border-b-2 transition-all cursor-pointer ${
+                      activeTab === 'approvals'
+                        ? 'border-indigo-650 text-indigo-650 dark:border-indigo-500 dark:text-indigo-400'
+                        : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    🚀 ส่งอนุมัติรายงานประจำเดือน
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('presentation')}
+                    className={`pb-2.5 px-4 text-xs font-black border-b-2 transition-all cursor-pointer ${
+                      activeTab === 'presentation'
+                        ? 'border-indigo-650 text-indigo-650 dark:border-indigo-500 dark:text-indigo-400'
+                        : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    📊 ดึงข้อมูลทำรายงานนำเสนอ
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('points')}
+                    className={`pb-2.5 px-4 text-xs font-black border-b-2 transition-all cursor-pointer ${
+                      activeTab === 'points'
+                        ? 'border-indigo-650 text-indigo-650 dark:border-indigo-500 dark:text-indigo-400'
+                        : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    📍 จัดการจุดตรวจและเครื่องดัก (Points & Traps)
+                  </button>
+                </>
+              )}
             </div>
 
             {/* Admin Alerts Panel */}
@@ -2985,18 +2997,20 @@ export default function AdminPage() {
                       </button>
                     ))}
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPointInitialCategory(inspectionPestCategory);
-                        setActiveTab('points');
-                      }}
-                      title="ไปที่แท็บจัดการจุดตรวจและเครื่องดักแบบละเอียด"
-                      className="px-3.5 py-2 rounded-2xl text-xs font-bold text-slate-600 dark:text-slate-300 border border-dashed border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all flex items-center gap-1.5 cursor-pointer ml-auto sm:ml-2"
-                    >
-                      <MapPin className="w-3.5 h-3.5 text-indigo-500" />
-                      <span>จัดการจุดทั้งหมด</span>
-                    </button>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPointInitialCategory(inspectionPestCategory);
+                          setActiveTab('points');
+                        }}
+                        title="ไปที่แท็บจัดการจุดตรวจและเครื่องดักแบบละเอียด"
+                        className="px-3.5 py-2 rounded-2xl text-xs font-bold text-slate-600 dark:text-slate-300 border border-dashed border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all flex items-center gap-1.5 cursor-pointer ml-auto sm:ml-2"
+                      >
+                        <MapPin className="w-3.5 h-3.5 text-indigo-500" />
+                        <span>จัดการจุดทั้งหมด</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
