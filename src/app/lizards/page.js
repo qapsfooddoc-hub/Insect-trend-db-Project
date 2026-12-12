@@ -27,8 +27,8 @@ const MONTH_NAMES = [
 
 export default function LizardsPage() {
   const [activeTab, setActiveTab] = useState('chart'); // 'chart', 'entry', 'print'
-  const [selectedMonth, setSelectedMonth] = useState('มกราคม');
-  const [selectedYear, setSelectedYear] = useState('2569');
+  const [selectedMonth, setSelectedMonth] = useState(() => MONTH_NAMES[new Date().getMonth()]);
+  const [selectedYear, setSelectedYear] = useState(() => String(new Date().getFullYear() + 543));
   const [reporterName, setReporterName] = useState('');
   const [reviewerName, setReviewerName] = useState('');
   const [savedSuccess, setSavedSuccess] = useState(false);

@@ -104,8 +104,8 @@ const renderHorizontalLegend = (props) => {
 
 export default function RodentsPage() {
   const [activeTab, setActiveTab] = useState('chart'); // 'chart', 'entry', 'print'
-  const [selectedMonth, setSelectedMonth] = useState('สิงหาคม');
-  const [selectedYear, setSelectedYear] = useState('2569');
+  const [selectedMonth, setSelectedMonth] = useState(() => MONTH_NAMES[new Date().getMonth()]);
+  const [selectedYear, setSelectedYear] = useState(() => String(new Date().getFullYear() + 543));
   const [previewPageIndex, setPreviewPageIndex] = useState(1); // 1 = Monthly Bar, 2 = Overall Multi-line Trend
   const [inspectorName, setInspectorName] = useState('');
   const [reviewerName, setReviewerName] = useState('');

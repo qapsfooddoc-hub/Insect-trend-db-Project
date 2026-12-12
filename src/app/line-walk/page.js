@@ -55,8 +55,8 @@ export const ALL_LINE_WALK_PRINT_PHASES = [
 
 export default function LineWalkPage() {
   const [activeTab, setActiveTab] = useState('chart'); // 'chart', 'entry', 'print'
-  const [selectedMonth, setSelectedMonth] = useState('สิงหาคม');
-  const [selectedYear, setSelectedYear] = useState('2569');
+  const [selectedMonth, setSelectedMonth] = useState(() => MONTH_NAMES[new Date().getMonth()]);
+  const [selectedYear, setSelectedYear] = useState(() => String(new Date().getFullYear() + 543));
   const [selectedPhase, setSelectedPhase] = useState('all'); // 'all', 'phase5', 'warehouse3'
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [inspectorName, setInspectorName] = useState('');

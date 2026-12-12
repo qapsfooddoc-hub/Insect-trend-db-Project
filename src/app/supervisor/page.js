@@ -440,8 +440,8 @@ export default function SupervisorPortal() {
 
   // Chart filters
   const [selectedDept, setSelectedDept]   = useState('โรงฆ่า');
-  const [selectedMonth, setSelectedMonth] = useState('มกราคม');
-  const [selectedYear, setSelectedYear]   = useState('2026');
+  const [selectedMonth, setSelectedMonth] = useState(() => ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'][new Date().getMonth()]);
+  const [selectedYear, setSelectedYear]   = useState(() => String(new Date().getFullYear()));
   const [deptReportText, setDeptReportText] = useState('');
   const [deptReportLoading, setDeptReportLoading] = useState(false);
 

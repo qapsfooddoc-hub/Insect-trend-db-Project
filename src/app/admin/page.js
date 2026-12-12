@@ -546,21 +546,21 @@ export default function AdminPage() {
   const [inspectionPestCategory, setInspectionPestCategory] = useState('light_traps'); // 'light_traps', 'cockroaches', 'rodents', 'lizards'
   
   // Cockroach editing
-  const [cockroachYear, setCockroachYear] = useState('2569');
-  const [cockroachMonth, setCockroachMonth] = useState('สิงหาคม');
+  const [cockroachYear, setCockroachYear] = useState(() => String(new Date().getFullYear() + 543));
+  const [cockroachMonth, setCockroachMonth] = useState(() => ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'][new Date().getMonth()]);
   const [cockroachZoneFilter, setCockroachZoneFilter] = useState('all');
   const [cockroachRows, setCockroachRows] = useState([]);
   const [cockroachEditReason, setCockroachEditReason] = useState('');
 
   // Rodent editing
-  const [rodentYear, setRodentYear] = useState('2569');
-  const [rodentMonth, setRodentMonth] = useState('สิงหาคม');
+  const [rodentYear, setRodentYear] = useState(() => String(new Date().getFullYear() + 543));
+  const [rodentMonth, setRodentMonth] = useState(() => ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'][new Date().getMonth()]);
   const [rodentRows, setRodentRows] = useState([]);
   const [rodentEditReason, setRodentEditReason] = useState('');
 
   // Lizard editing
-  const [lizardYear, setLizardYear] = useState('2569');
-  const [lizardMonth, setLizardMonth] = useState('สิงหาคม');
+  const [lizardYear, setLizardYear] = useState(() => String(new Date().getFullYear() + 543));
+  const [lizardMonth, setLizardMonth] = useState(() => ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'][new Date().getMonth()]);
   const [lizardRows, setLizardRows] = useState([]);
   const [lizardEditReason, setLizardEditReason] = useState('');
 
@@ -654,8 +654,8 @@ export default function AdminPage() {
   }, []);
 
   // --- PRESENTATION REPORT STATES ---
-  const [selectedPresYear, setSelectedPresYear] = useState('2026');
-  const [selectedPresMonth, setSelectedPresMonth] = useState('มกราคม');
+  const [selectedPresYear, setSelectedPresYear] = useState(() => String(new Date().getFullYear()));
+  const [selectedPresMonth, setSelectedPresMonth] = useState(() => ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'][new Date().getMonth()]);
   const [selectedPresDept, setSelectedPresDept] = useState('ตัดแต่ง');
   const [isExporting, setIsExporting] = useState(false);
 
@@ -725,6 +725,11 @@ export default function AdminPage() {
       const result = await res.json();
       if (res.ok && result.data) {
         setAllInspections(result.data);
+        setSelectedInspectionDate(prev => {
+          if (prev) return prev;
+          const uniqueDates = [...new Set(result.data.map(i => i.inspected_at).filter(Boolean))].sort((a, b) => new Date(b) - new Date(a));
+          return uniqueDates[0] || '';
+        });
       }
     } catch (err) {
       console.error('Error fetching inspections:', err);

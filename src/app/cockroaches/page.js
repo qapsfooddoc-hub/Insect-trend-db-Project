@@ -257,9 +257,9 @@ const QUARTERLY_EXACT_NARRATIVES = {
 export default function CockroachesPage() {
   const [activeTab, setActiveTab] = useState('chart'); // 'chart', 'entry', 'print'
   const [graphSubTab, setGraphSubTab] = useState('monthly'); // 'monthly', 'quarterly'
-  const [selectedMonth, setSelectedMonth] = useState('สิงหาคม');
-  const [selectedYear, setSelectedYear] = useState('2569');
-  const [selectedQuarter, setSelectedQuarter] = useState('Q1'); // 'Q1', 'Q2', 'Q3', 'Q4'
+  const [selectedMonth, setSelectedMonth] = useState(() => MONTH_NAMES[new Date().getMonth()]);
+  const [selectedYear, setSelectedYear] = useState(() => String(new Date().getFullYear() + 543));
+  const [selectedQuarter, setSelectedQuarter] = useState(() => 'Q' + (Math.floor(new Date().getMonth() / 3) + 1)); // 'Q1', 'Q2', 'Q3', 'Q4'
   const [quarterlyPage, setQuarterlyPage] = useState('all'); // 'all', '1', '2', '3'
   const [selectedSheet, setSelectedSheet] = useState('all'); // 'all', '1', '2'
   const [reporterName, setReporterName] = useState('อรพิน');
