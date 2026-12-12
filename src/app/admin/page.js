@@ -539,6 +539,7 @@ export default function AdminPage() {
   const [auditLogs, setAuditLogs] = useState([]);
   const [showAuditLogs, setShowAuditLogs] = useState(false);
   const [auditLogCategoryFilter, setAuditLogCategoryFilter] = useState('all');
+  const [auditLogActorFilter, setAuditLogActorFilter] = useState('all');
   const [auditLogSearch, setAuditLogSearch] = useState('');
 
   // --- MULTI-PEST INSPECTION EDITING STATES (TAB 2) ---
@@ -4260,6 +4261,16 @@ export default function AdminPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={auditLogActorFilter}
+                          onChange={(e) => setAuditLogActorFilter(e.target.value)}
+                          className="px-3 py-1.5 text-xs font-bold rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:outline-none cursor-pointer"
+                        >
+                          <option value="all">ผู้ใช้งาน: ทั้งหมด</option>
+                          {[...new Set(auditLogs.map(l => l.actor_name).filter(Boolean))].map(name => (
+                            <option key={name} value={name}>{name}</option>
+                          ))}
+                        </select>
                         <input
                           type="text"
                           value={auditLogSearch}
@@ -4304,6 +4315,7 @@ export default function AdminPage() {
                       const q = auditLogSearch.trim().toLowerCase();
                       const filteredLogs = auditLogs.filter(log => {
                         if (auditLogCategoryFilter !== 'all' && log.category !== auditLogCategoryFilter) return false;
+                        if (auditLogActorFilter !== 'all' && log.actor_name !== auditLogActorFilter) return false;
                         if (!q) return true;
                         return (
                           (log.actor_name || '').toLowerCase().includes(q) ||
@@ -4329,6 +4341,8 @@ export default function AdminPage() {
                         lizards: '🦎 กับดักจิ้งจก'
                       };
                       const actionBadge = {
+                        CREATE: { text: 'บันทึกใหม่', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' },
+                        OVERWRITE: { text: 'บันทึกทับ', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' },
                         UPDATE: { text: 'แก้ไขข้อมูล', cls: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300' },
                         DELETE_DEPT: { text: 'ลบรายแผนก', cls: 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300' },
                         DELETE_ALL: { text: 'ลบทุกแผนก', cls: 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300' },
@@ -4365,6 +4379,9 @@ export default function AdminPage() {
                                 <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
                                   <span>
                                     ผู้ดำเนินการ: <strong>{log.actor_name}</strong>
+                                    {log.actor_username && (
+                                      <span className="text-slate-400 font-mono ml-1">(@{log.actor_username})</span>
+                                    )}
                                   </span>
                                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                     (log.actor_role || '').toLowerCase() === 'admin'

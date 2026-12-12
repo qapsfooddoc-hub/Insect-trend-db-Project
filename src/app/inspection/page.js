@@ -647,6 +647,27 @@ export default function InspectionPage() {
       const result = await response.json();
 
       if (response.ok) {
+        // Record Audit Log for who actually logged in and submitted
+        try {
+          await fetch('/api/audit-logs', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              actor_name: currentUser?.full_name || currentUser?.name || currentUser?.username || 'ไม่ระบุ',
+              actor_username: currentUser?.username || '',
+              actor_role: currentUser?.role || 'Operator',
+              category: 'light_traps',
+              action: hasExistingDataForDate ? 'OVERWRITE' : 'CREATE',
+              target_period: weekDate.split('-').reverse().join('/'),
+              target_scope: `ทุกแผนก (${formattedRows.length} จุด)`,
+              reason: hasExistingDataForDate ? 'บันทึกทับจากหน้าตรวจนับรายสัปดาห์' : 'บันทึกข้อมูลรายสัปดาห์ใหม่',
+              summary: `${hasExistingDataForDate ? 'บันทึกทับ' : 'บันทึกใหม่'}ข้อมูลเครื่องดักแมลง ${formattedRows.length} จุด`
+            })
+          });
+        } catch (logErr) {
+          console.warn('Could not record audit log:', logErr);
+        }
+
         // Auto-approve logic if past data
         if (typeof window !== 'undefined') {
           const date = new Date(weekDate);
