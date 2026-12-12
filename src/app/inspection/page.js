@@ -717,7 +717,7 @@ export default function InspectionPage() {
       const thDate = weekDate.split('-').reverse().join('/');
       showConfirmDialog(
         'พบข้อมูลวันที่นี้ในระบบแล้ว',
-        `วันที่ ${thDate} มีข้อมูลบันทึกไว้ในระบบแล้ว หากกด "ยืนยันบันทึกทับ" ระบบจะอัปเดตทับข้อมูลเดิม (ไม่สร้างแถวซ้ำ)\n\n💡 แนะนำ: หากต้องการแก้ไขข้อมูลย้อนหลัง ควรแก้ไขผ่านหน้า "แก้ไขปรับปรุงข้อมูลผลตรวจนับ" เพื่อเก็บประวัติ Audit Log ครับ`,
+        `วันที่ ${thDate} มีข้อมูลบันทึกไว้ในระบบแล้ว หากกด "ยืนยันบันทึกทับ" ระบบจะอัปเดตทับข้อมูลเดิม (ไม่สร้างแถวซ้ำ)\n\n💡 ข้อแนะนำ: ควรคีย์ข้อมูลจำนวนแมลงให้ครบทุกเครื่อง ต่อ 1 ครั้ง/วัน และหากต้องการแก้ไขย้อนหลัง แนะนำให้แก้ไขผ่านหน้า "แก้ไขปรับปรุงข้อมูลผลตรวจนับ" เพื่อเก็บประวัติ Audit Log ครับ`,
         performSubmit,
         true
       );
@@ -941,6 +941,14 @@ export default function InspectionPage() {
         )}
 
 
+
+        {/* Best-practice advisory banner */}
+        <div className="mb-4 p-3.5 bg-indigo-50/80 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900/50 text-indigo-900 dark:text-indigo-200 rounded-2xl flex items-center gap-2.5 text-xs font-bold shadow-2xs">
+          <span className="text-base shrink-0">💡</span>
+          <p>
+            ข้อแนะนำ: ควรคีย์ข้อมูลจำนวนแมลงให้ครบทุกเครื่อง ({rows.length} จุด) ต่อ 1 ครั้ง/วัน เพื่อป้องกันข้อมูลตกหล่นหรือบันทึกซ้ำ
+          </p>
+        </div>
 
         {/* Duplicate-date advisory banner */}
         {mounted && hasExistingDataForDate && (
