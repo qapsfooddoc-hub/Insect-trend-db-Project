@@ -442,3 +442,24 @@ VALUES
     ('2569', 'ธันวาคม', 'อาคารคลังสินค้า 3', 0, 0, 0, 0, 0, 0, 0, 0, 'Draft')
 ON CONFLICT (record_year, record_month, building_phase) DO NOTHING;
 
+
+-- ==============================================================================
+-- [ส่วนที่ 6] ตารางประวัติการแก้ไขข้อมูลผลตรวจนับ (GMP/HACCP Audit Trail)
+-- บันทึกว่าใคร แก้ไขอะไร เมื่อไหร่ (ค่าเดิม -> ค่าใหม่) พร้อมเหตุผล
+-- ==============================================================================
+CREATE TABLE IF NOT EXISTS pest_audit_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    actor_name VARCHAR(150) NOT NULL,
+    actor_username VARCHAR(100),
+    actor_role VARCHAR(50) NOT NULL,
+    category VARCHAR(50) NOT NULL,            -- light_traps, cockroaches, rodents, lizards
+    action VARCHAR(50) NOT NULL,              -- UPDATE, DELETE_DEPT, DELETE_ALL, CLEAR
+    target_period VARCHAR(100) NOT NULL,      -- วันที่หรือเดือน/ปีที่แก้ไข
+    target_scope VARCHAR(150),                -- แผนก / ทุกแผนก
+    reason TEXT,                              -- เหตุผลในการแก้ไข
+    summary TEXT,                             -- สรุปการเปลี่ยนแปลงสั้นๆ
+    changes JSONB DEFAULT '[]'::jsonb,        -- รายละเอียดค่าเดิม -> ค่าใหม่
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_pest_audit_logs_created_at ON pest_audit_logs (created_at DESC);

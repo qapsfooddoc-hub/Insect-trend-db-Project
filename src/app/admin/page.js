@@ -532,6 +532,14 @@ export default function AdminPage() {
   const [selectedInspectionDept, setSelectedInspectionDept] = useState('โรงฆ่า');
   const [selectedInspectionDate, setSelectedInspectionDate] = useState('');
   const [inspectionRows, setInspectionRows] = useState([]);
+  const [originalInspectionRows, setOriginalInspectionRows] = useState([]);
+  const [lightTrapEditReason, setLightTrapEditReason] = useState('');
+
+  // --- AUDIT LOG STATES ---
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [showAuditLogs, setShowAuditLogs] = useState(false);
+  const [auditLogCategoryFilter, setAuditLogCategoryFilter] = useState('all');
+  const [auditLogSearch, setAuditLogSearch] = useState('');
 
   // --- MULTI-PEST INSPECTION EDITING STATES (TAB 2) ---
   const [inspectionPestCategory, setInspectionPestCategory] = useState('light_traps'); // 'light_traps', 'cockroaches', 'rodents', 'lizards'
@@ -1349,10 +1357,68 @@ export default function AdminPage() {
     };
   }, []);
 
+  // Fetch Audit Logs (API + localStorage fallback)
+  const fetchAuditLogs = async () => {
+    let localLogs = [];
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem('pest_edit_audit_logs');
+        if (raw) localLogs = JSON.parse(raw);
+      } catch (e) {}
+    }
+    try {
+      const res = await fetch('/api/audit-logs', { cache: 'no-store' });
+      const result = await res.json();
+      if (res.ok && Array.isArray(result.data) && !result.tablePending && result.data.length > 0) {
+        setAuditLogs(result.data);
+        return;
+      }
+    } catch (e) {}
+    setAuditLogs(Array.isArray(localLogs) ? localLogs : []);
+  };
+
+  const recordAuditLog = async ({ category, action, target_period, target_scope, reason, summary, changes = [] }) => {
+    const entry = {
+      id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      actor_name: currentUser?.full_name || currentUser?.name || currentUser?.username || 'ไม่ระบุ',
+      actor_username: currentUser?.username || '',
+      actor_role: currentUser?.role || 'Operator',
+      category,
+      action,
+      target_period,
+      target_scope,
+      reason: reason || '',
+      summary: summary || '',
+      changes,
+      created_at: new Date().toISOString()
+    };
+
+    setAuditLogs(prev => {
+      const next = [entry, ...prev].slice(0, 200);
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem('pest_edit_audit_logs', JSON.stringify(next));
+        } catch (e) {}
+      }
+      return next;
+    });
+
+    try {
+      await fetch('/api/audit-logs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(entry)
+      });
+    } catch (e) {
+      console.warn('Could not persist audit log to server:', e);
+    }
+  };
+
   // Auto-refresh when tab changes
   useEffect(() => {
     if (activeTab === 'inspections' || activeTab === 'presentation' || activeTab === 'approvals') {
       fetchInspections();
+      if (activeTab === 'inspections') fetchAuditLogs();
     } else {
       fetchUsers();
     }
@@ -1640,6 +1706,7 @@ export default function AdminPage() {
     });
 
     setInspectionRows(rows);
+    setOriginalInspectionRows(rows.map(r => ({ ...r, othersDetails: [...(r.othersDetails || [])] })));
   };
 
   // Load Cockroach Inspection Data (localStorage + Supabase /api/pest-records)
@@ -1931,6 +1998,18 @@ export default function AdminPage() {
       });
 
       setAdminMessage({ text: `บันทึกข้อมูลผลตรวจนับบ้านแมลงสาบ (${cockroachMonth} ${cockroachYear}) เรียบร้อยแล้ว`, type: 'success' });
+      await recordAuditLog({
+        category: 'cockroaches',
+        action: 'UPDATE',
+        target_period: `${cockroachMonth} ${cockroachYear}`,
+        target_scope: 'บ้านแมลงสาบ 23 จุด',
+        reason: cockroachEditReason.trim(),
+        summary: `บันทึก/แก้ไขบ้านแมลงสาบ (ยอดรวม ${grandTotal} ตัว)`,
+        changes: cockroachRows
+          .filter(r => (Number(r.german) || 0) + (Number(r.american) || 0) > 0)
+          .slice(0, 20)
+          .map(r => ({ area: r.name, insect_type: 'รวมแมลงสาบ', old_value: '-', new_value: r.total }))
+      });
     } catch (err) {
       console.error(err);
       setAdminMessage({ text: 'เกิดข้อผิดพลาดในการบันทึกข้อมูล', type: 'error' });
@@ -1946,6 +2025,14 @@ export default function AdminPage() {
     localStorage.removeItem(recKey);
     loadCockroachInspectionData(cockroachMonth, cockroachYear);
     setAdminMessage({ text: `ล้างข้อมูลบ้านแมลงสาบเดือน ${cockroachMonth} ${cockroachYear} เรียบร้อยแล้ว`, type: 'info' });
+    recordAuditLog({
+      category: 'cockroaches',
+      action: 'CLEAR',
+      target_period: `${cockroachMonth} ${cockroachYear}`,
+      target_scope: 'บ้านแมลงสาบทั้งหมด',
+      reason: cockroachEditReason.trim() || 'ล้างข้อมูลประจำเดือน',
+      summary: `ล้างข้อมูลบ้านแมลงสาบเดือน ${cockroachMonth} ${cockroachYear}`
+    });
   };
 
   // Rodent Cell Change
@@ -2018,6 +2105,17 @@ export default function AdminPage() {
       });
 
       setAdminMessage({ text: `บันทึกข้อมูลผลตรวจนับกับดักหนู (${rodentMonth} ${rodentYear}) เรียบร้อยแล้ว`, type: 'success' });
+      await recordAuditLog({
+        category: 'rodents',
+        action: 'UPDATE',
+        target_period: `${rodentMonth} ${rodentYear}`,
+        target_scope: `กับดักหนู ${rodentRows.length} สถานี`,
+        reason: rodentEditReason.trim(),
+        summary: `บันทึก/แก้ไขกับดักหนู (พบหนูรวม ${totalRatsFound} ตัว)`,
+        changes: rodentRows
+          .filter(r => Number(r.total) > 0)
+          .map(r => ({ area: r.name, insect_type: 'หนูรวม', old_value: '-', new_value: r.total }))
+      });
     } catch (err) {
       console.error(err);
       setAdminMessage({ text: 'เกิดข้อผิดพลาดในการบันทึกข้อมูล', type: 'error' });
@@ -2033,6 +2131,14 @@ export default function AdminPage() {
     localStorage.removeItem(recKey);
     loadRodentInspectionData(rodentMonth, rodentYear);
     setAdminMessage({ text: `ล้างข้อมูลกับดักหนูเดือน ${rodentMonth} ${rodentYear} เรียบร้อยแล้ว`, type: 'info' });
+    recordAuditLog({
+      category: 'rodents',
+      action: 'CLEAR',
+      target_period: `${rodentMonth} ${rodentYear}`,
+      target_scope: 'กับดักหนูทั้งหมด',
+      reason: rodentEditReason.trim() || 'ล้างข้อมูลประจำเดือน',
+      summary: `ล้างข้อมูลกับดักหนูเดือน ${rodentMonth} ${rodentYear}`
+    });
   };
 
   // Lizard Cell Change
@@ -2103,6 +2209,18 @@ export default function AdminPage() {
       });
 
       setAdminMessage({ text: `บันทึกข้อมูลผลตรวจนับกับดักจิ้งจก (${lizardMonth} ${lizardYear}) เรียบร้อยแล้ว`, type: 'success' });
+      const lizardSum = lizardRows.reduce((s, r) => s + (Number(r.count) || 0), 0);
+      await recordAuditLog({
+        category: 'lizards',
+        action: 'UPDATE',
+        target_period: `${lizardMonth} ${lizardYear}`,
+        target_scope: `กับดักจิ้งจก ${lizardRows.length} สถานี`,
+        reason: lizardEditReason.trim(),
+        summary: `บันทึก/แก้ไขกับดักจิ้งจก (รวม ${lizardSum} ตัว)`,
+        changes: lizardRows
+          .filter(r => Number(r.count) > 0)
+          .map(r => ({ area: r.name, insect_type: 'จิ้งจก', old_value: '-', new_value: r.count }))
+      });
     } catch (err) {
       console.error(err);
       setAdminMessage({ text: 'เกิดข้อผิดพลาดในการบันทึกข้อมูล', type: 'error' });
@@ -2118,6 +2236,14 @@ export default function AdminPage() {
     localStorage.removeItem(recKey);
     loadLizardInspectionData(lizardMonth, lizardYear);
     setAdminMessage({ text: `ล้างข้อมูลกับดักจิ้งจกเดือน ${lizardMonth} ${lizardYear} เรียบร้อยแล้ว`, type: 'info' });
+    recordAuditLog({
+      category: 'lizards',
+      action: 'CLEAR',
+      target_period: `${lizardMonth} ${lizardYear}`,
+      target_scope: 'กับดักจิ้งจกทั้งหมด',
+      reason: lizardEditReason.trim() || 'ล้างข้อมูลประจำเดือน',
+      summary: `ล้างข้อมูลกับดักจิ้งจกเดือน ${lizardMonth} ${lizardYear}`
+    });
   };
 
   // Inspection Point Modal Handlers
@@ -2456,6 +2582,43 @@ export default function AdminPage() {
       const result = await res.json();
       
       if (res.ok) {
+        const speciesMeta = [
+          { key: 'flies', label: 'แมลงวัน' },
+          { key: 'mosquitoes', label: 'ยุง' },
+          { key: 'ants', label: 'มด' },
+          { key: 'others', label: 'แมลงอื่นๆ' }
+        ];
+        const diffChanges = [];
+        inspectionRows.forEach((row, idx) => {
+          const orig = originalInspectionRows[idx];
+          const areaFull = `${row.department || selectedInspectionDept}: ${row.area}`;
+          speciesMeta.forEach(({ key, label }) => {
+            const oldNum = orig && orig[key] !== '' && orig[key] !== undefined ? Number(orig[key]) : 0;
+            const newNum = row[key] !== '' && row[key] !== undefined ? Number(row[key]) : 0;
+            if (!orig || oldNum !== newNum || (orig[key] === '' && row[key] !== '')) {
+              diffChanges.push({
+                area: areaFull,
+                insect_type: label,
+                old_value: orig && orig[key] !== '' ? oldNum : 0,
+                new_value: newNum
+              });
+            }
+          });
+        });
+
+        await recordAuditLog({
+          category: 'light_traps',
+          action: 'UPDATE',
+          target_period: selectedInspectionDate.split('-').reverse().join('/'),
+          target_scope: selectedInspectionDept === 'ALL' ? 'ทุกแผนก' : `แผนก ${selectedInspectionDept}`,
+          reason: lightTrapEditReason.trim(),
+          summary: diffChanges.length > 0
+            ? `แก้ไข ${diffChanges.length} รายการ (${selectedInspectionDept === 'ALL' ? 'ทุกแผนก' : `แผนก ${selectedInspectionDept}`})`
+            : `บันทึกข้อมูล (${selectedInspectionDept === 'ALL' ? 'ทุกแผนก' : `แผนก ${selectedInspectionDept}`}) โดยไม่มีค่าเปลี่ยนแปลง`,
+          changes: diffChanges.slice(0, 50)
+        });
+
+        setLightTrapEditReason('');
         setAdminMessage({ text: 'อัปเดตสถิติผลการตรวจนับสำเร็จเรียบร้อย!', type: 'success' });
         await fetchInspections();
       } else {
@@ -2488,6 +2651,14 @@ export default function AdminPage() {
       const result = await res.json();
       
       if (res.ok) {
+        await recordAuditLog({
+          category: 'light_traps',
+          action: 'DELETE_DEPT',
+          target_period: selectedInspectionDate.split('-').reverse().join('/'),
+          target_scope: `แผนก ${selectedInspectionDept}`,
+          reason: lightTrapEditReason.trim() || 'ลบข้อมูลรายแผนก',
+          summary: `ลบข้อมูลแผนก ${selectedInspectionDept} วันที่ ${selectedInspectionDate.split('-').reverse().join('/')}`
+        });
         setAdminMessage({ text: 'ลบข้อมูลผลการตรวจนับรอบนี้เรียบร้อยแล้ว!', type: 'success' });
         setInspectionRows([]);
         await fetchInspections();
@@ -2524,6 +2695,14 @@ export default function AdminPage() {
       const result = await res.json();
       
       if (res.ok) {
+        await recordAuditLog({
+          category: 'light_traps',
+          action: 'DELETE_ALL',
+          target_period: selectedInspectionDate.split('-').reverse().join('/'),
+          target_scope: 'ทุกแผนก',
+          reason: lightTrapEditReason.trim() || 'ลบข้อมูลทุกแผนกในสัปดาห์นี้',
+          summary: `ลบข้อมูลทุกแผนก วันที่ ${selectedInspectionDate.split('-').reverse().join('/')}`
+        });
         setAdminMessage({ text: `ลบข้อมูลผลตรวจนับของทุกแผนกในวันที่ ${selectedInspectionDate.split('-').reverse().join('/')} เรียบร้อยแล้ว!`, type: 'success' });
         setInspectionRows([]);
         await fetchInspections();
@@ -2997,6 +3176,21 @@ export default function AdminPage() {
                       </button>
                     ))}
 
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowAuditLogs(prev => !prev);
+                        if (!showAuditLogs) fetchAuditLogs();
+                      }}
+                      className={`px-3.5 py-2 rounded-2xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 border ${
+                        showAuditLogs
+                          ? 'bg-amber-500 text-white border-amber-500 shadow-md shadow-amber-500/20'
+                          : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100'
+                      }`}
+                    >
+                      <span>📜 ประวัติการแก้ไข ({auditLogs.length})</span>
+                    </button>
+
                     {isAdmin && (
                       <button
                         type="button"
@@ -3090,6 +3284,19 @@ export default function AdminPage() {
                               setSelectedInspectionDate(val);
                             }}
                             className="w-full px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:outline-none text-slate-800 dark:text-slate-200"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-455 uppercase mb-1">
+                            เหตุผลในการแก้ไข (บันทึกใน Log)
+                          </label>
+                          <input
+                            type="text"
+                            value={lightTrapEditReason}
+                            onChange={(e) => setLightTrapEditReason(e.target.value)}
+                            placeholder="เช่น นับทวนซ้ำหน้างาน / แก้ไขเลขคีย์ผิด"
+                            className="w-full px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 text-slate-800 dark:text-slate-200"
                           />
                         </div>
 
@@ -3393,6 +3600,19 @@ export default function AdminPage() {
                           )}
                         </div>
 
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-455 uppercase mb-1">
+                            เหตุผลในการแก้ไข (บันทึกใน Log)
+                          </label>
+                          <input
+                            type="text"
+                            value={lightTrapEditReason}
+                            onChange={(e) => setLightTrapEditReason(e.target.value)}
+                            placeholder="เช่น นับทวนซ้ำหน้างาน / แก้ไขเลขคีย์ผิด"
+                            className="w-full px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 text-slate-800 dark:text-slate-200"
+                          />
+                        </div>
+
                         {/* Action Buttons */}
                         <div className="flex flex-col gap-2 pt-4 border-t border-slate-100 dark:border-slate-855">
                           <button
@@ -3615,6 +3835,19 @@ export default function AdminPage() {
                               <span>📝</span> บันทึกเหตุผลแล้ว
                             </p>
                           )}
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-455 uppercase mb-1">
+                            เหตุผลในการแก้ไข (บันทึกใน Log)
+                          </label>
+                          <input
+                            type="text"
+                            value={lightTrapEditReason}
+                            onChange={(e) => setLightTrapEditReason(e.target.value)}
+                            placeholder="เช่น นับทวนซ้ำหน้างาน / แก้ไขเลขคีย์ผิด"
+                            className="w-full px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 text-slate-800 dark:text-slate-200"
+                          />
                         </div>
 
                         {/* Action Buttons */}
@@ -3858,6 +4091,19 @@ export default function AdminPage() {
                           )}
                         </div>
 
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-455 uppercase mb-1">
+                            เหตุผลในการแก้ไข (บันทึกใน Log)
+                          </label>
+                          <input
+                            type="text"
+                            value={lightTrapEditReason}
+                            onChange={(e) => setLightTrapEditReason(e.target.value)}
+                            placeholder="เช่น นับทวนซ้ำหน้างาน / แก้ไขเลขคีย์ผิด"
+                            className="w-full px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 text-slate-800 dark:text-slate-200"
+                          />
+                        </div>
+
                         {/* Action Buttons */}
                         <div className="flex flex-col gap-2 pt-4 border-t border-slate-100 dark:border-slate-855">
                           <button
@@ -3994,6 +4240,172 @@ export default function AdminPage() {
                         </div>
                       </div>
                     </div>
+                  </div>
+                )}
+
+                {/* --- AUDIT LOG HISTORY PANEL --- */}
+                {showAuditLogs && (
+                  <div className="bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/50 rounded-3xl p-6 shadow-sm space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+                      <div>
+                        <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                          <span>📜 ประวัติการแก้ไขข้อมูลผลตรวจนับ (Audit Log)</span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
+                            {auditLogs.length} รายการ
+                          </span>
+                        </h3>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          บันทึกทุกการแก้ไขและลบข้อมูล (ผู้ทำรายการ, วันเวลา, ค่าเดิม → ค่าใหม่, และเหตุผล) เพื่อความโปร่งใสในการตรวจสอบ
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={auditLogSearch}
+                          onChange={(e) => setAuditLogSearch(e.target.value)}
+                          placeholder="ค้นหาชื่อผู้แก้ / แผนก / เหตุผล..."
+                          className="px-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={fetchAuditLogs}
+                          className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
+                        >
+                          รีเฟรช Log
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { id: 'all', label: 'ทั้งหมด' },
+                        { id: 'light_traps', label: '🪰 เครื่องดักแมลง' },
+                        { id: 'cockroaches', label: '🪳 บ้านแมลงสาบ' },
+                        { id: 'rodents', label: '🐀 กับดักหนู' },
+                        { id: 'lizards', label: '🦎 กับดักจิ้งจก' }
+                      ].map(f => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setAuditLogCategoryFilter(f.id)}
+                          className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
+                            auditLogCategoryFilter === f.id
+                              ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {(() => {
+                      const q = auditLogSearch.trim().toLowerCase();
+                      const filteredLogs = auditLogs.filter(log => {
+                        if (auditLogCategoryFilter !== 'all' && log.category !== auditLogCategoryFilter) return false;
+                        if (!q) return true;
+                        return (
+                          (log.actor_name || '').toLowerCase().includes(q) ||
+                          (log.target_scope || '').toLowerCase().includes(q) ||
+                          (log.target_period || '').toLowerCase().includes(q) ||
+                          (log.reason || '').toLowerCase().includes(q) ||
+                          (log.summary || '').toLowerCase().includes(q)
+                        );
+                      });
+
+                      if (filteredLogs.length === 0) {
+                        return (
+                          <div className="py-10 text-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
+                            ยังไม่มีประวัติการแก้ไขข้อมูลในหมวดหมู่นี้
+                          </div>
+                        );
+                      }
+
+                      const catLabels = {
+                        light_traps: '🪰 เครื่องดักแมลง',
+                        cockroaches: '🪳 บ้านแมลงสาบ',
+                        rodents: '🐀 กับดักหนู',
+                        lizards: '🦎 กับดักจิ้งจก'
+                      };
+                      const actionBadge = {
+                        UPDATE: { text: 'แก้ไขข้อมูล', cls: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300' },
+                        DELETE_DEPT: { text: 'ลบรายแผนก', cls: 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300' },
+                        DELETE_ALL: { text: 'ลบทุกแผนก', cls: 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300' },
+                        CLEAR: { text: 'ล้างข้อมูล', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' }
+                      };
+
+                      return (
+                        <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1">
+                          {filteredLogs.map((log, idx) => {
+                            const badge = actionBadge[log.action] || actionBadge.UPDATE;
+                            const dtStr = log.created_at
+                              ? new Date(log.created_at).toLocaleString('th-TH', {
+                                  year: 'numeric', month: 'short', day: 'numeric',
+                                  hour: '2-digit', minute: '2-digit', second: '2-digit'
+                                })
+                              : '-';
+                            return (
+                              <div key={log.id || idx} className="p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 space-y-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className={`px-2 py-0.5 rounded-md text-[10px] font-black ${badge.cls}`}>
+                                      {badge.text}
+                                    </span>
+                                    <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                                      {catLabels[log.category] || log.category}
+                                    </span>
+                                    <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                                      • {log.target_scope} ({log.target_period})
+                                    </span>
+                                  </div>
+                                  <span className="text-[11px] font-mono text-slate-400">{dtStr}</span>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                                  <span>
+                                    ผู้ดำเนินการ: <strong>{log.actor_name}</strong>
+                                  </span>
+                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                    (log.actor_role || '').toLowerCase() === 'admin'
+                                      ? 'bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300'
+                                      : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                  }`}>
+                                    {log.actor_role}
+                                  </span>
+                                  {log.reason && (
+                                    <span className="text-amber-700 dark:text-amber-300 font-semibold">
+                                      | เหตุผล: "{log.reason}"
+                                    </span>
+                                  )}
+                                </div>
+
+                                {log.summary && (
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400">{log.summary}</p>
+                                )}
+
+                                {Array.isArray(log.changes) && log.changes.length > 0 && (
+                                  <div className="flex flex-wrap gap-1.5 pt-1">
+                                    {log.changes.map((c, cIdx) => (
+                                      <span
+                                        key={cIdx}
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono text-slate-700 dark:text-slate-200"
+                                      >
+                                        <span className="font-bold text-slate-500">{c.area}</span>
+                                        <span>[{c.insect_type}]:</span>
+                                        <span className="text-red-500 line-through">{c.old_value}</span>
+                                        <span>→</span>
+                                        <span className="text-emerald-600 dark:text-emerald-400 font-black">{c.new_value}</span>
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
 
